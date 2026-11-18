@@ -1,7 +1,10 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import HomePage from './features/accounts/HomePage.jsx'
 import LoginPage from './features/accounts/LoginPage.jsx'
+import UserFormPage from './features/accounts/UserFormPage.jsx'
+import UsersPage from './features/accounts/UsersPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
+import UsersAccess from './routes/UsersAccess.jsx'
 import './App.css'
 
 function App() {
@@ -13,6 +16,36 @@ function App() {
         element={
           <ProtectedRoute>
             <HomePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/users"
+        element={
+          <ProtectedRoute>
+            <UsersAccess>
+              <UsersPage />
+            </UsersAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/users/new"
+        element={
+          <ProtectedRoute>
+            <UsersAccess>
+              <UserFormPage />
+            </UsersAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/users/:id/edit"
+        element={
+          <ProtectedRoute>
+            <UsersAccess>
+              <UserFormPage />
+            </UsersAccess>
           </ProtectedRoute>
         }
       />

@@ -112,6 +112,13 @@ h2 {
   color: #24413b;
 }
 
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 .secondary-button:hover {
   background: #f0f6f4;
 }
@@ -155,8 +162,130 @@ button:disabled {
   margin-bottom: 0;
 }
 
+.header-actions,
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-navigation {
+  margin-bottom: 20px;
+}
+
 .user-card {
   width: 100%;
+}
+
+.user-form-card {
+  max-width: 640px;
+}
+
+.user-form {
+  display: grid;
+  gap: 9px;
+}
+
+.user-form label {
+  margin-top: 8px;
+  color: #273b37;
+  font-weight: 600;
+}
+
+.user-form input,
+.user-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 1px solid #aebfbb;
+  border-radius: 6px;
+  background: #fff;
+  color: #172b27;
+  font: inherit;
+}
+
+.user-form input:focus,
+.user-form select:focus {
+  border-color: #267164;
+  outline: 3px solid rgb(38 113 100 / 18%);
+}
+
+.user-form select:disabled {
+  background: #eef2f1;
+  color: #596966;
+}
+
+.field-error {
+  color: #842d28;
+  font-size: 0.9rem;
+}
+
+.field-hint {
+  margin: 0;
+  color: #596966;
+  font-size: 0.9rem;
+}
+
+.form-actions {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.form-actions .primary-button {
+  margin-top: 0;
+}
+
+.users-table-wrapper {
+  overflow-x: auto;
+  border: 1px solid #dce5e3;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.users-table th,
+.users-table td {
+  padding: 13px 16px;
+  border-bottom: 1px solid #e3ebe9;
+  white-space: nowrap;
+}
+
+.users-table th {
+  background: #edf4f2;
+  color: #24413b;
+  font-size: 0.9rem;
+}
+
+.users-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.user-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.table-link,
+.text-button {
+  border: 0;
+  background: none;
+  color: #1e6559;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.text-button:disabled {
+  color: #73817e;
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .user-details {
@@ -192,5 +321,9 @@ button:disabled {
   .home-header {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .header-actions {
+    flex-wrap: wrap;
   }
 }

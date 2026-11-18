@@ -1,4 +1,5 @@
 import { useAuth } from '../../auth/useAuth.js'
+import { Link } from 'react-router-dom'
 
 function HomePage() {
   const { logout, user } = useAuth()
@@ -14,6 +15,12 @@ function HomePage() {
           Cerrar sesión
         </button>
       </header>
+
+      {user.role === 'administrador' && (
+        <p className="home-navigation">
+          <Link className="table-link" to="/users">Gestionar usuarios</Link>
+        </p>
+      )}
 
       <section className="user-card" aria-labelledby="welcome-title">
         <h2 id="welcome-title">Bienvenido, {user.first_name || user.username}</h2>
