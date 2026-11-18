@@ -11,6 +11,7 @@ from apps.accounts.models import User
 from apps.accounts.permissions import IsAdministrator
 from apps.accounts.serializers import (
     ActiveUserTokenRefreshSerializer,
+    CurrentUserSerializer,
     UserCreateSerializer,
     UserReadSerializer,
     UserUpdateSerializer,
@@ -35,6 +36,13 @@ class RoleListAPIView(APIView):
         return Response(
             [{"value": value, "label": label} for value, label in UserRole.choices]
         )
+
+
+class CurrentUserAPIView(APIView):
+    permission_classes = (IsAuthenticated,)
+
+    def get(self, request):
+        return Response(CurrentUserSerializer(request.user).data)
 
 
 class UserViewSet(viewsets.ModelViewSet):

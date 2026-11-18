@@ -7,6 +7,20 @@ from apps.accounts.models import User
 from apps.accounts.services import validate_role_change
 
 
+class CurrentUserSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "role",
+        )
+        read_only_fields = fields
+
+
 class UserReadSerializer(serializers.ModelSerializer):
     class Meta:
         model = User

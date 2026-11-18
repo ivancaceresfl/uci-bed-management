@@ -125,6 +125,87 @@ def test_unauthenticated_user_cannot_manage_users(api_client):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("role", UserRole.values)
+def test_authenticated_user_can_get_own_profile(api_client, user_factory, role):
+    password = "Secure-test-password-42!"
+    user = user_factory(
+        role,
+        username=f"profile-{role}",
+        first_name="Ana",
+        last_name="Prueba",
+        email="ana@example.com",
+    )
+    api_client.force_authenticate(user)
+
+    response = api_client.get(reverse("current-user"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data == {
+        "id": user.pk,
+        "username": user.username,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email,
+        "role": user.role,
+    }
+    assert "password" not in response.data
+    assert password not in str(response.data)
+
+
+@pytest.mark.django_db
+def test_current_user_profile_requires_authentication(api_client):
+    response = api_client.get(reverse("current-user"))
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+def test_inactive_user_cannot_get_own_profile(api_client, user_factory):
+    user = user_factory(UserRole.MEDICO, username="inactive-profile")
+    token_response = api_client.post(
+        reverse("token_obtain_pair"),
+        {
+            "username": user.username,
+            "password": "Secure-test-password-42!",
+        },
+        format="json",
+    )
+    assert token_response.status_code == status.HTTP_200_OK
+    user.is_active = False
+    user.save(update_fields=("is_active",))
+    api_client.credentials(
+        HTTP_AUTHORIZATION=f"Bearer {token_response.data['access']}"
+    )
+
+    response = api_client.get(reverse("current-user"))
+
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("method", ("post", "put", "patch", "delete"))
+def test_current_user_profile_rejects_write_methods(
+    api_client, user_factory, method
+):
+    user = user_factory(
+        UserRole.MEDICO,
+        username="read-only-profile",
+        first_name="Ana",
+    )
+    api_client.force_authenticate(user)
+
+    response = getattr(api_client, method)(
+        reverse("current-user"),
+        {"first_name": "Changed"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+    user.refresh_from_db()
+    assert user.first_name == "Ana"
+
+
+@pytest.mark.django_db
 def test_admin_panel_route_is_removed(api_client):
     response = api_client.get("/admin/")
 
