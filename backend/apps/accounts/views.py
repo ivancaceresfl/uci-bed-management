@@ -71,3 +71,11 @@ class UserViewSet(viewsets.ModelViewSet):
         user.is_active = False
         user.save(update_fields=("is_active", "updated_at"))
         return Response(UserReadSerializer(user).data)
+
+    @action(detail=True, methods=("post",), url_path="activate")
+    def activate(self, request, pk=None):
+        user = self.get_object()
+        if not user.is_active:
+            user.is_active = True
+            user.save(update_fields=("is_active", "updated_at"))
+        return Response(UserReadSerializer(user).data)

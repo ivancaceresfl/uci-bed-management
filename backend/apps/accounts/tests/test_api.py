@@ -95,11 +95,12 @@ def test_non_admin_roles_cannot_manage_users(
             format="json",
         ),
         api_client.post(f"{user_url}deactivate/"),
+        api_client.post(f"{user_url}activate/"),
     )
 
     assert [response.status_code for response in responses] == [
         status.HTTP_403_FORBIDDEN
-    ] * 6
+    ] * 7
 
 
 @pytest.mark.django_db
@@ -222,6 +223,7 @@ def test_admin_panel_route_is_removed(api_client):
         ("put", "edit"),
         ("patch", "edit"),
         ("post", "deactivate"),
+        ("post", "activate"),
     ),
 )
 def test_unauthenticated_user_cannot_access_user_management_operations(
@@ -239,8 +241,8 @@ def test_unauthenticated_user_cannot_access_user_management_operations(
             "password": "Secure-test-password-42!",
             "role": UserRole.MEDICO,
         }
-    elif operation == "deactivate":
-        url = f"{detail_url}deactivate/"
+    elif operation in ("deactivate", "activate"):
+        url = f"{detail_url}{operation}/"
         data = None
     else:
         url = detail_url
@@ -514,6 +516,75 @@ def test_admin_can_deactivate_another_user(api_client, admin_user, user_factory)
     target.refresh_from_db()
     assert not target.is_active
     assert "password" not in response.data
+
+
+@pytest.mark.django_db
+def test_admin_can_activate_an_inactive_user(api_client, admin_user, user_factory):
+    target = user_factory(
+        UserRole.MEDICO,
+        username="to-activate",
+        is_active=False,
+    )
+    api_client.force_authenticate(admin_user)
+
+    response = api_client.post(
+        f"{reverse('user-detail', args=(target.pk,))}activate/"
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    target.refresh_from_db()
+    assert target.is_active
+    assert response.data["id"] == target.pk
+    assert response.data["is_active"] is True
+    assert "password" not in response.data
+
+
+@pytest.mark.django_db
+def test_activating_an_active_user_is_idempotent(
+    api_client, admin_user, user_factory
+):
+    target = user_factory(UserRole.MEDICO, username="already-active")
+    original_updated_at = target.updated_at
+    api_client.force_authenticate(admin_user)
+
+    response = api_client.post(
+        f"{reverse('user-detail', args=(target.pk,))}activate/"
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    target.refresh_from_db()
+    assert target.is_active
+    assert target.updated_at == original_updated_at
+    assert response.data["is_active"] is True
+    assert "password" not in response.data
+
+
+@pytest.mark.django_db
+def test_reactivated_user_can_log_in(api_client, admin_user, user_factory):
+    target = user_factory(
+        UserRole.MEDICO,
+        username="reactivated-user",
+        is_active=False,
+    )
+    api_client.force_authenticate(admin_user)
+    activation_response = api_client.post(
+        f"{reverse('user-detail', args=(target.pk,))}activate/"
+    )
+    assert activation_response.status_code == status.HTTP_200_OK
+
+    api_client.force_authenticate(None)
+    login_response = api_client.post(
+        reverse("token_obtain_pair"),
+        {
+            "username": target.username,
+            "password": "Secure-test-password-42!",
+        },
+        format="json",
+    )
+
+    assert login_response.status_code == status.HTTP_200_OK
+    assert "access" in login_response.data
+    assert "refresh" in login_response.data
 
 
 @pytest.mark.django_db
