@@ -169,16 +169,37 @@ button:disabled {
   gap: 12px;
 }
 
-.home-navigation {
-  margin-bottom: 20px;
-}
-
 .user-card {
   width: 100%;
 }
 
+.admin-card {
+  margin-top: 20px;
+}
+
+.admin-links {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .user-form-card {
   max-width: 640px;
+}
+
+.account-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e3ebe9;
+}
+
+.account-status p {
+  margin: 0;
 }
 
 .user-form {

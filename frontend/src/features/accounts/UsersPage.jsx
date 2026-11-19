@@ -20,6 +20,7 @@ function UsersPage() {
   const [roles, setRoles] = useState([])
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
+  const [updatingUserId, setUpdatingUserId] = useState(null)
 
   function fetchUsers() {
     return Promise.all([
@@ -75,20 +76,27 @@ function UsersPage() {
     }
   }
 
-  async function handleDeactivate(target) {
-    if (target.username === user.username) {
+  async function handleToggleActive(target) {
+    if (target.is_active && target.username === user.username) {
       return
     }
-    if (!window.confirm(`¿Desactivar la cuenta de ${target.username}?`)) {
+    const action = target.is_active ? 'deactivate' : 'activate'
+    const actionLabel = target.is_active ? 'Desactivar' : 'Activar'
+    if (!window.confirm(`¿${actionLabel} la cuenta de ${target.username}?`)) {
       return
     }
 
     setErrorMessage('')
+    setUpdatingUserId(target.id)
     try {
-      await api.post(`/api/accounts/users/${target.id}/deactivate/`)
+      await api.post(`/api/accounts/users/${target.id}/${action}/`)
       await loadUsers()
     } catch (error) {
-      setErrorMessage(getApiMessage(error, 'No se pudo desactivar el usuario.'))
+      setErrorMessage(
+        getApiMessage(error, `No se pudo ${actionLabel.toLowerCase()} el usuario.`),
+      )
+    } finally {
+      setUpdatingUserId(null)
     }
   }
 
@@ -159,12 +167,14 @@ function UsersPage() {
                       </Link>
                       <button
                         className="text-button"
-                        disabled={isCurrentUser || !target.is_active}
-                        onClick={() => handleDeactivate(target)}
-                        title={isCurrentUser ? 'No puedes desactivar tu propia cuenta.' : undefined}
+                        disabled={updatingUserId === target.id || (isCurrentUser && target.is_active)}
+                        onClick={() => handleToggleActive(target)}
+                        title={isCurrentUser && target.is_active ? 'No puedes desactivar tu propia cuenta.' : undefined}
                         type="button"
                       >
-                        Desactivar
+                        {updatingUserId === target.id
+                          ? `${target.is_active ? 'Desactivando' : 'Activando'}...`
+                          : target.is_active ? 'Desactivar' : 'Activar'}
                       </button>
                     </td>
                   </tr>

@@ -16,12 +16,6 @@ function HomePage() {
         </button>
       </header>
 
-      {user.role === 'administrador' && (
-        <p className="home-navigation">
-          <Link className="table-link" to="/users">Gestionar usuarios</Link>
-        </p>
-      )}
-
       <section className="user-card" aria-labelledby="welcome-title">
         <h2 id="welcome-title">Bienvenido, {user.first_name || user.username}</h2>
         <dl className="user-details">
@@ -35,6 +29,17 @@ function HomePage() {
           </div>
         </dl>
       </section>
+
+      {user.role === 'administrador' && (
+        <section className="user-card admin-card" aria-labelledby="admin-title">
+          <h2 id="admin-title">Administración</h2>
+          <ul className="admin-links">
+            <li>
+              <Link className="table-link" to="/users">Gestionar usuarios</Link>
+            </li>
+          </ul>
+        </section>
+      )}
     </main>
   )
 }

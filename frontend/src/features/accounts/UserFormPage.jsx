@@ -25,6 +25,8 @@ function UserFormPage() {
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
   const [loadError, setLoadError] = useState('')
+  const [isActive, setIsActive] = useState(true)
+  const [statusSubmitting, setStatusSubmitting] = useState(false)
   const isCurrentUser = isEditing && form.username === currentUser.username
 
   useEffect(() => {
@@ -55,6 +57,7 @@ function UserFormPage() {
             password: '',
             role: userResponse.data.role || '',
           })
+          setIsActive(userResponse.data.is_active)
         }
       } catch (error) {
         if (active) {
@@ -109,6 +112,36 @@ function UserFormPage() {
     }
   }
 
+  async function handleToggleActive() {
+    const action = isActive ? 'deactivate' : 'activate'
+    const actionLabel = isActive ? 'desactivar' : 'activar'
+    if (
+      isActive &&
+      isCurrentUser
+    ) {
+      return
+    }
+    if (!window.confirm(`¿Deseas ${actionLabel} la cuenta de ${form.username}?`)) {
+      return
+    }
+
+    setStatusSubmitting(true)
+    setFormError('')
+    try {
+      const { data } = await api.post(`/api/accounts/users/${id}/${action}/`)
+      if (typeof data.is_active !== 'boolean') {
+        throw new Error('La respuesta no incluye el estado actualizado del usuario.')
+      }
+      setIsActive(data.is_active)
+    } catch (error) {
+      setFormError(
+        getApiMessage(error, `No se pudo ${actionLabel} el usuario.`),
+      )
+    } finally {
+      setStatusSubmitting(false)
+    }
+  }
+
   function renderFieldError(field) {
     if (!fieldErrors[field]?.length) {
       return null
@@ -150,6 +183,24 @@ function UserFormPage() {
           <p className="message message-error" role="alert">{formError}</p>
         )}
         <form className="user-form" onSubmit={handleSubmit}>
+          {isEditing && (
+            <section className="account-status" aria-label="Estado de la cuenta">
+              <p>
+                Estado: <strong>{isActive ? 'Activo' : 'Inactivo'}</strong>
+              </p>
+              <button
+                className="text-button"
+                disabled={statusSubmitting || (isActive && isCurrentUser)}
+                onClick={handleToggleActive}
+                type="button"
+              >
+                {statusSubmitting
+                  ? (isActive ? 'Desactivando...' : 'Activando...')
+                  : (isActive ? 'Desactivar' : 'Activar')}
+              </button>
+            </section>
+          )}
+
           <label htmlFor="username">Usuario</label>
           <input
             aria-describedby={fieldErrors.username?.length ? 'username-error' : undefined}
@@ -239,7 +290,11 @@ function UserFormPage() {
             <Link className="secondary-button button-link" to="/users">
               Cancelar
             </Link>
-            <button className="primary-button" disabled={submitting} type="submit">
+            <button
+              className="primary-button"
+              disabled={submitting || statusSubmitting}
+              type="submit"
+            >
               {submitting ? 'Guardando...' : 'Guardar'}
             </button>
           </div>
