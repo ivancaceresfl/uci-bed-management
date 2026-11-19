@@ -1,0 +1,30 @@
+# Pendientes de seguridad
+
+Resultado de la revisión de seguridad del backend de HU-01 y HU-02 (Sprint 1).
+Estos puntos se difieren de forma consciente; no son errores abiertos del sprint.
+
+## Mejoras pendientes en el sistema
+
+| Pendiente | Gravedad | Descripción | Cuándo |
+|---|---|---|---|
+| Limitación de intentos de login | Media | El login acepta intentos ilimitados. Aplicar rate limiting por IP y cuenta, y registrar los intentos fallidos sin guardar contraseñas. | Sprint 5 o antes de exponer el sistema a una red no confiable |
+| Auditoría de operaciones de usuario | Media | No se registra quién creó, editó, cambió el rol o desactivó una cuenta, ni los valores anterior y nuevo. Crear un historial con actor, usuario afectado, operación, cambios y fecha. | Por decidir: Sprint 5 o trabajo futuro |
+| Política explícita de JWT | Media | Se usan los valores por defecto de SimpleJWT: acceso de 5 minutos, refresh de 1 día, sin rotación ni lista negra. Definir duraciones y valorar rotación del refresh con lista negra. | Antes de producción |
+| Validadores de contraseña fuera de la API | Baja | El manager no aplica los validadores de contraseña al crear usuarios fuera del flujo de la API (por ejemplo, desde la consola). | Opcional |
+
+## Ajustes pendientes para producción
+
+El proyecto se ejecuta en un entorno de desarrollo local. Antes de un despliegue real hay que cambiar:
+
+- `DEBUG = False`, y definir `ALLOWED_HOSTS` con los dominios reales, desde variables de entorno.
+- Servir todo por HTTPS: redirección a HTTPS, HSTS y cookies `Secure` (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`).
+- CORS: reemplazar `http://localhost:5173` por los orígenes HTTPS exactos del frontend, sin comodines.
+- Generar una `DJANGO_SECRET_KEY` única por entorno y no reutilizar la de desarrollo.
+- Ejecutar `python manage.py check --deploy` y corregir sus advertencias.
+- Usar un servidor de producción (ASGI/WSGI) en lugar de `runserver`.
+
+## Corregido en el Sprint 1
+
+- Panel `/admin/` de Django retirado: no aplicaba el RBAC por rol.
+- Errores del refresh de token unificados: ya no distinguen entre usuario inexistente e inactivo.
+- Clave secreta de la plantilla `.env.example` reemplazada por un texto de ejemplo y rotada en `.env`.

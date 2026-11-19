@@ -1,6 +1,6 @@
 ---
 name: planner
-description: Planifica una historia de usuario: la descompone en tareas ordenadas para backend, frontend y pruebas. No escribe código.
+description: "Planifica una historia de usuario y la descompone en tareas ordenadas para backend, frontend y pruebas. No escribe código."
 tools: ['read', 'search']
 handoffs:
   - label: Implementar backend
