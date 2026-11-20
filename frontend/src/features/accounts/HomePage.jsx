@@ -30,6 +30,16 @@ function HomePage() {
         </dl>
       </section>
 
+      <section className="user-card module-card" aria-labelledby="beds-title">
+        <div>
+          <h2 id="beds-title">Camas</h2>
+          <p>Consulta el estado actual de las camas de UCI.</p>
+        </div>
+        <Link className="primary-button button-link" to="/beds">
+          Abrir tablero
+        </Link>
+      </section>
+
       {user.role === 'administrador' && (
         <section className="user-card admin-card" aria-labelledby="admin-title">
           <h2 id="admin-title">Administración</h2>

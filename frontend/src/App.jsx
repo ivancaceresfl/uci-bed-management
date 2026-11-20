@@ -3,6 +3,7 @@ import HomePage from './features/accounts/HomePage.jsx'
 import LoginPage from './features/accounts/LoginPage.jsx'
 import UserFormPage from './features/accounts/UserFormPage.jsx'
 import UsersPage from './features/accounts/UsersPage.jsx'
+import BedsPage from './features/beds/BedsPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import UsersAccess from './routes/UsersAccess.jsx'
 import './App.css'
@@ -16,6 +17,14 @@ function App() {
         element={
           <ProtectedRoute>
             <HomePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds"
+        element={
+          <ProtectedRoute>
+            <BedsPage />
           </ProtectedRoute>
         }
       />
