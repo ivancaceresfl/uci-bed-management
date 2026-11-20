@@ -6,16 +6,12 @@ import {
   getActiveBeds,
   getBedApiMessage,
 } from './bedsApi.js'
+import {
+  BED_STATUS_LABELS,
+  getBedStatusLabel,
+} from './bedPresentation.js'
 
 const REFRESH_INTERVAL_MS = 15_000
-
-const BED_STATUS_LABELS = {
-  disponible: 'Disponible',
-  ocupada: 'Ocupada',
-  en_limpieza: 'En limpieza',
-  en_mantenimiento: 'En mantenimiento',
-  reservada: 'Reservada',
-}
 
 const BED_STATUS_CLASSES = {
   disponible: 'bed-status--available',
@@ -23,10 +19,6 @@ const BED_STATUS_CLASSES = {
   en_limpieza: 'bed-status--cleaning',
   en_mantenimiento: 'bed-status--maintenance',
   reservada: 'bed-status--reserved',
-}
-
-function getStatusLabel(status) {
-  return BED_STATUS_LABELS[status] || status.replaceAll('_', ' ')
 }
 
 function BedCard({ bed, onChooseTransition }) {
@@ -40,7 +32,7 @@ function BedCard({ bed, onChooseTransition }) {
       <div className="bed-card__heading">
         <h3>{bed.code}</h3>
         <span className={`bed-card__status ${statusClass}`}>
-          {getStatusLabel(bed.status)}
+          {getBedStatusLabel(bed.status)}
         </span>
       </div>
       <p className="bed-card__ward">{bed.ward}</p>
@@ -55,7 +47,7 @@ function BedCard({ bed, onChooseTransition }) {
               onClick={() => onChooseTransition(bed, toStatus)}
               type="button"
             >
-              Cambiar a {getStatusLabel(toStatus)}
+              Cambiar a {getBedStatusLabel(toStatus)}
             </button>
           ))}
         </div>
@@ -118,7 +110,7 @@ function BedsPage() {
   function handleChooseTransition(bed, toStatus) {
     setStatusError('')
     setSelectedTransition({
-      bed: { ...bed, statusLabel: getStatusLabel(bed.status) },
+      bed: { ...bed, statusLabel: getBedStatusLabel(bed.status) },
       toStatus,
     })
   }
@@ -219,7 +211,7 @@ function BedsPage() {
             }
           }}
           onConfirm={handleConfirmStatus}
-          statusLabel={getStatusLabel(selectedTransition.toStatus)}
+          statusLabel={getBedStatusLabel(selectedTransition.toStatus)}
           submitting={submittingStatus}
         />
       )}

@@ -47,6 +47,11 @@ function HomePage() {
             <li>
               <Link className="table-link" to="/users">Gestionar usuarios</Link>
             </li>
+            <li>
+              <Link className="table-link" to="/beds/manage">
+                Administrar camas
+              </Link>
+            </li>
           </ul>
         </section>
       )}
