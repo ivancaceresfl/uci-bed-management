@@ -13,14 +13,14 @@ HU-01, HU-02, HU-03, HU-04, HU-05, HU-06 (ver `docs/backlog.md`).
 - [x] T-03 Crear los modelos de usuario, rol y permiso.
 - [x] T-04 Implementar autenticación mediante JWT.
 - [x] T-05 Implementar endpoints de gestión de usuarios y roles.
-- [ ] T-06 Crear el modelo de cama y sus estados.
-- [ ] T-07 Implementar endpoints para registrar, editar y consultar camas.
-- [ ] T-08 Implementar el historial de cambios de estado de cama.
+- [x] T-06 Crear el modelo de cama y sus estados.
+- [x] T-07 Implementar endpoints para registrar, editar y consultar camas.
+- [x] T-08 Implementar el historial de cambios de estado de cama.
 - [x] T-09 Configurar el proyecto React.
 - [x] T-10 Implementar el inicio de sesión y cierre de sesión.
-- [ ] T-11 Implementar el tablero de camas con códigos de color.
-- [ ] T-12 Implementar la actualización de estado de cama.
-- [ ] T-13 Realizar pruebas funcionales del módulo de camas.
+- [x] T-11 Implementar el tablero de camas con códigos de color.
+- [x] T-12 Implementar la actualización de estado de cama.
+- [x] T-13 Realizar pruebas funcionales del módulo de camas.
 - [x] T-14 Realizar pruebas de control de acceso por roles.(Usuarios)
 - [x] T-15 (adicional) Reactivación de usuarios (endpoint y botón en la interfaz).
 
