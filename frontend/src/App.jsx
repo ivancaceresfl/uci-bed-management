@@ -3,7 +3,12 @@ import HomePage from './features/accounts/HomePage.jsx'
 import LoginPage from './features/accounts/LoginPage.jsx'
 import UserFormPage from './features/accounts/UserFormPage.jsx'
 import UsersPage from './features/accounts/UsersPage.jsx'
+import BedsPage from './features/beds/BedsPage.jsx'
+import BedsAdminPage from './features/beds/BedsAdminPage.jsx'
+import BedFormPage from './features/beds/BedFormPage.jsx'
+import BedHistoryPage from './features/beds/BedHistoryPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
+import BedsAdminAccess from './routes/BedsAdminAccess.jsx'
 import UsersAccess from './routes/UsersAccess.jsx'
 import './App.css'
 
@@ -16,6 +21,54 @@ function App() {
         element={
           <ProtectedRoute>
             <HomePage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds"
+        element={
+          <ProtectedRoute>
+            <BedsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds/manage"
+        element={
+          <ProtectedRoute>
+            <BedsAdminAccess>
+              <BedsAdminPage />
+            </BedsAdminAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds/new"
+        element={
+          <ProtectedRoute>
+            <BedsAdminAccess>
+              <BedFormPage />
+            </BedsAdminAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds/:id/edit"
+        element={
+          <ProtectedRoute>
+            <BedsAdminAccess>
+              <BedFormPage />
+            </BedsAdminAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/beds/:id/history"
+        element={
+          <ProtectedRoute>
+            <BedsAdminAccess>
+              <BedHistoryPage />
+            </BedsAdminAccess>
           </ProtectedRoute>
         }
       />

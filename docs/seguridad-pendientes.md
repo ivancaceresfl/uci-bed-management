@@ -11,6 +11,7 @@ Estos puntos se difieren de forma consciente; no son errores abiertos del sprint
 | Auditoría de operaciones de usuario | Media | No se registra quién creó, editó, cambió el rol o desactivó una cuenta, ni los valores anterior y nuevo. Crear un historial con actor, usuario afectado, operación, cambios y fecha. | Por decidir: Sprint 5 o trabajo futuro |
 | Política explícita de JWT | Media | Se usan los valores por defecto de SimpleJWT: acceso de 5 minutos, refresh de 1 día, sin rotación ni lista negra. Definir duraciones y valorar rotación del refresh con lista negra. | Antes de producción |
 | Validadores de contraseña fuera de la API | Baja | El manager no aplica los validadores de contraseña al crear usuarios fuera del flujo de la API (por ejemplo, desde la consola). | Opcional |
+| Reglas de cama a nivel de modelo | Baja | `Bed.save()` y las actualizaciones masivas del ORM pueden saltarse el servicio central; mitigado porque la API y los servicios son el único camino previsto. Valorar una protección en el modelo si el proyecto crece. | Si el proyecto crece |
 
 ## Ajustes pendientes para producción
 
