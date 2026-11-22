@@ -20,7 +20,7 @@ function BedStatusDialog({
       <section
         aria-labelledby="bed-dialog-title"
         aria-modal="true"
-        className="bed-dialog"
+        className="bed-dialog glass"
         role="dialog"
       >
         <h2 id="bed-dialog-title">Confirmar cambio de estado</h2>
