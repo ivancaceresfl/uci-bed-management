@@ -30,6 +30,11 @@ function UserFormPage() {
   const [statusSubmitting, setStatusSubmitting] = useState(false)
   const [showStatusConfirmation, setShowStatusConfirmation] = useState(false)
   const isCurrentUser = isEditing && form.username === currentUser.username
+  const backAction = (
+    <Link className="secondary-button button-link" to="/users">
+      ← Volver
+    </Link>
+  )
 
   useEffect(() => {
     let active = true
@@ -158,7 +163,10 @@ function UserFormPage() {
 
   if (loading) {
     return (
-      <DashboardPage title={isEditing ? 'Editar usuario' : 'Crear usuario'}>
+      <DashboardPage
+        actions={backAction}
+        title={isEditing ? 'Editar usuario' : 'Crear usuario'}
+      >
         <p className="page-status" aria-live="polite">Cargando formulario...</p>
       </DashboardPage>
     )
@@ -166,22 +174,18 @@ function UserFormPage() {
 
   if (loadError) {
     return (
-      <DashboardPage title={isEditing ? 'Editar usuario' : 'Crear usuario'}>
+      <DashboardPage
+        actions={backAction}
+        title={isEditing ? 'Editar usuario' : 'Crear usuario'}
+      >
         <p className="message message-error" role="alert">{loadError}</p>
-        <Link className="secondary-button button-link" to="/users">
-          Volver a usuarios
-        </Link>
       </DashboardPage>
     )
   }
 
   return (
     <DashboardPage
-      actions={
-        <Link className="secondary-button button-link" to="/users">
-          Volver a usuarios
-        </Link>
-      }
+      actions={backAction}
       subtitle="Gestión de usuarios y roles"
       title={isEditing ? 'Editar usuario' : 'Crear usuario'}
     >

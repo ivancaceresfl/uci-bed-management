@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { NavLink } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import useDialogKeyboardNavigation from './useDialogKeyboardNavigation.js'
 
@@ -18,21 +18,94 @@ const WAITLIST_READ_ROLES = new Set([
   'enfermeria',
 ])
 
+function NavigationIcon({ name }) {
+  const iconProps = {
+    'aria-hidden': true,
+    fill: 'none',
+    height: 22,
+    stroke: 'currentColor',
+    strokeLinecap: 'round',
+    strokeLinejoin: 'round',
+    strokeWidth: 1.8,
+    viewBox: '0 0 24 24',
+    width: 22,
+  }
+
+  switch (name) {
+    case 'home':
+      return (
+        <svg {...iconProps}>
+          <path d="m3 10 9-7 9 7" />
+          <path d="M5 9v12h14V9M9 21v-7h6v7" />
+        </svg>
+      )
+    case 'beds':
+      return (
+        <svg {...iconProps}>
+          <path d="M3 18V6m0 9h18v6M3 11h18v4M7 11V8h4a3 3 0 0 1 3 3" />
+          <path d="M21 15v6" />
+        </svg>
+      )
+    case 'waitlist':
+      return (
+        <svg {...iconProps}>
+          <circle cx="5" cy="6" r="1" />
+          <circle cx="5" cy="12" r="1" />
+          <circle cx="5" cy="18" r="1" />
+          <path d="M9 6h11M9 12h11M9 18h11" />
+        </svg>
+      )
+    case 'manageBeds':
+      return (
+        <svg {...iconProps}>
+          <path d="M4 19V8h16v11M4 15h16M8 8V5h8v3" />
+          <path d="M7 19v2m10-2v2" />
+        </svg>
+      )
+    case 'users':
+      return (
+        <svg {...iconProps}>
+          <circle cx="9" cy="8" r="3" />
+          <path d="M3 20v-1a6 6 0 0 1 12 0v1H3Zm13-9a3 3 0 1 0 0-6m1 10a5 5 0 0 1 4 5" />
+        </svg>
+      )
+    case 'logout':
+      return (
+        <svg {...iconProps}>
+          <path d="M10 4H5v16h5m5-4 4-4-4-4m4 4H9" />
+        </svg>
+      )
+    default:
+      return null
+  }
+}
+
 function BarraLateralIconos() {
-  const { user } = useAuth()
+  const { logout, user } = useAuth()
 
   return (
     <nav aria-label="Navegación principal" className="dashboard-sidebar">
+      <NavLink
+        aria-label="Inicio"
+        className={({ isActive }) =>
+          `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+        }
+        end
+        title="Inicio"
+        to="/"
+      >
+        <NavigationIcon name="home" />
+      </NavLink>
       <NavLink
         aria-label="Camas"
         className={({ isActive }) =>
           `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
         }
-        end={false}
+        end
         title="Camas"
         to="/beds"
       >
-        <span aria-hidden="true">C</span>
+        <NavigationIcon name="beds" />
       </NavLink>
       {WAITLIST_READ_ROLES.has(user.role) && (
         <NavLink
@@ -40,10 +113,24 @@ function BarraLateralIconos() {
           className={({ isActive }) =>
             `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
           }
+          end
           title="Espera"
           to="/waitlist"
         >
-          <span aria-hidden="true">E</span>
+          <NavigationIcon name="waitlist" />
+        </NavLink>
+      )}
+      {user.role === 'administrador' && (
+        <NavLink
+          aria-label="Administrar camas"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Administrar camas"
+          to="/beds/manage"
+        >
+          <NavigationIcon name="manageBeds" />
         </NavLink>
       )}
       {user.role === 'administrador' && (
@@ -52,12 +139,22 @@ function BarraLateralIconos() {
           className={({ isActive }) =>
             `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
           }
+          end
           title="Usuarios"
           to="/users"
         >
-          <span aria-hidden="true">U</span>
+          <NavigationIcon name="users" />
         </NavLink>
       )}
+      <button
+        aria-label="Cerrar sesión"
+        className="dashboard-sidebar__logout"
+        onClick={logout}
+        title="Cerrar sesión"
+        type="button"
+      >
+        <NavigationIcon name="logout" />
+      </button>
     </nav>
   )
 }
@@ -71,6 +168,7 @@ function DashboardHeader({
   onSearchChange,
   actions,
   showBedTools = false,
+  showManageBeds = false,
 }) {
   const { user } = useAuth()
   const secondsSinceUpdate = updatedAt === null
@@ -109,6 +207,11 @@ function DashboardHeader({
                 value={searchTerm}
               />
             </label>
+            {showManageBeds && (
+              <Link className="secondary-button button-link" to="/beds/manage">
+                Administrar camas
+              </Link>
+            )}
             <span className="dashboard-role">
               {ROLE_LABELS[user.role] || user.role}
             </span>
@@ -124,6 +227,7 @@ function DashboardPage({
   subtitle = 'Gestión operativa UCI',
   actions,
   showBedTools,
+  showManageBeds,
   children,
   ...headerProps
 }) {
@@ -133,6 +237,7 @@ function DashboardPage({
       <main className="dashboard-content">
         <DashboardHeader
           actions={actions}
+          showManageBeds={showManageBeds}
           showBedTools={showBedTools}
           subtitle={subtitle}
           title={title}

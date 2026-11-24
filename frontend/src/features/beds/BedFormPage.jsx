@@ -25,6 +25,11 @@ function BedFormPage() {
   const [loadError, setLoadError] = useState('')
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
+  const backAction = (
+    <Link className="secondary-button button-link" to="/beds/manage">
+      ← Volver
+    </Link>
+  )
 
   useEffect(() => {
     if (!isEditing) {
@@ -102,7 +107,10 @@ function BedFormPage() {
 
   if (loading) {
     return (
-      <DashboardPage title={isEditing ? 'Editar cama' : 'Registrar cama'}>
+      <DashboardPage
+        actions={backAction}
+        title={isEditing ? 'Editar cama' : 'Registrar cama'}
+      >
         <p className="page-status" aria-live="polite">Cargando cama...</p>
       </DashboardPage>
     )
@@ -110,22 +118,18 @@ function BedFormPage() {
 
   if (loadError) {
     return (
-      <DashboardPage title={isEditing ? 'Editar cama' : 'Registrar cama'}>
+      <DashboardPage
+        actions={backAction}
+        title={isEditing ? 'Editar cama' : 'Registrar cama'}
+      >
         <p className="message message-error" role="alert">{loadError}</p>
-        <Link className="secondary-button button-link" to="/beds/manage">
-          Volver a administración de camas
-        </Link>
       </DashboardPage>
     )
   }
 
   return (
     <DashboardPage
-      actions={
-        <Link className="secondary-button button-link" to="/beds/manage">
-          Volver a camas
-        </Link>
-      }
+      actions={backAction}
       subtitle="Administración de camas"
       title={isEditing ? 'Editar cama' : 'Registrar cama'}
     >

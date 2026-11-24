@@ -3,15 +3,10 @@ import { Link } from 'react-router-dom'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 
 function HomePage() {
-  const { logout, user } = useAuth()
+  const { user } = useAuth()
 
   return (
     <DashboardPage
-      actions={
-        <button className="secondary-button" onClick={logout} type="button">
-          Cerrar sesión
-        </button>
-      }
       subtitle="Resumen de gestión operativa"
       title="Inicio"
     >

@@ -238,6 +238,7 @@ function BedsPage() {
       now={now}
       onSearchChange={setSearchTerm}
       searchTerm={searchTerm}
+      showManageBeds={user.role === 'administrador'}
       showBedTools
       title="Tablero de camas"
       updatedAt={lastUpdatedAt}
