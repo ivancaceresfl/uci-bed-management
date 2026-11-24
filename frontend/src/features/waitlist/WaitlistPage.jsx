@@ -1,15 +1,29 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
+import {
+  getBedApiMessage,
+  getBedsForAssignment,
+} from '../beds/bedsApi.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
+  assignWaitlistEntry,
+  cancelWaitlistEntry,
+  changeWaitlistSeverity,
+  createWaitlistEntry,
   getWaitlistApiMessage,
   getWaitlistEntries,
+  getWaitlistValidationErrors,
   WAITLIST_REFRESH_INTERVAL_MS,
+  WAITLIST_UPDATED_EVENT,
 } from './waitlistApi.js'
 import {
   getSeverityClass,
   getSeverityLabel,
   getWaitTimeLabel,
 } from './waitlistPresentation.js'
+import WaitlistActionDialog from './WaitlistActionDialog.jsx'
+
+const WAITLIST_MANAGE_ROLES = new Set(['administrador', 'medico'])
 
 const WAITLIST_STATUSES = [
   { value: 'en_espera', label: 'En espera' },
@@ -17,7 +31,7 @@ const WAITLIST_STATUSES = [
   { value: 'cancelado', label: 'Cancelados' },
 ]
 
-function WaitlistEntryCard({ entry, now }) {
+function WaitlistEntryCard({ entry, now, canManage, onOpenAction }) {
   const patientTitle = entry.full_name || (
     entry.id === undefined ? 'Entrada de espera' : `Entrada #${entry.id}`
   )
@@ -60,16 +74,59 @@ function WaitlistEntryCard({ entry, now }) {
           </span>
         )}
       </div>
+
+      {canManage && entry.status === 'en_espera' && (
+        <div
+          aria-label={`Acciones para ${patientTitle}`}
+          className="waitlist-card__actions"
+        >
+          <button
+            className="secondary-button"
+            onClick={(event) => onOpenAction('severity', entry, event)}
+            type="button"
+          >
+            Cambiar gravedad
+          </button>
+          <button
+            className="secondary-button"
+            onClick={(event) => onOpenAction('assign', entry, event)}
+            type="button"
+          >
+            Asignar cama
+          </button>
+          <button
+            className="secondary-button row-action--danger"
+            onClick={(event) => onOpenAction('cancel', entry, event)}
+            type="button"
+          >
+            Cancelar
+          </button>
+        </div>
+      )}
     </article>
   )
 }
 
 function WaitlistPage() {
+  const { user } = useAuth()
+  const canManage = WAITLIST_MANAGE_ROLES.has(user.role)
   const [statusFilter, setStatusFilter] = useState('en_espera')
   const [entries, setEntries] = useState(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   const [errorMessage, setErrorMessage] = useState('')
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [actionDialog, setActionDialog] = useState(null)
+  const [actionError, setActionError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [assignableBeds, setAssignableBeds] = useState([])
+  const [bedsLoading, setBedsLoading] = useState(false)
+  const [bedsError, setBedsError] = useState('')
+  const actionInProgress = useRef(false)
+  const bedRequestId = useRef(0)
+  const dialogTrigger = useRef(null)
+  const registerButton = useRef(null)
 
   useEffect(() => {
     let active = true
@@ -106,7 +163,7 @@ function WaitlistPage() {
       active = false
       window.clearInterval(intervalId)
     }
-  }, [statusFilter])
+  }, [statusFilter, refreshVersion])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -115,8 +172,134 @@ function WaitlistPage() {
 
   const loading = entries === null && !errorMessage
 
+  function loadAssignableBeds() {
+    const requestId = ++bedRequestId.current
+    setAssignableBeds([])
+    setBedsError('')
+    setBedsLoading(true)
+
+    getBedsForAssignment()
+      .then((beds) => {
+        if (requestId === bedRequestId.current) {
+          setAssignableBeds(
+            beds.filter((bed) => (
+              bed.is_active === true && bed.status === 'disponible'
+            )),
+          )
+        }
+      })
+      .catch((error) => {
+        if (requestId === bedRequestId.current) {
+          setBedsError(getBedApiMessage(error, 'No se pudieron cargar las camas.'))
+        }
+      })
+      .finally(() => {
+        if (requestId === bedRequestId.current) {
+          setBedsLoading(false)
+        }
+      })
+  }
+
+  function openAction(type, entry, event) {
+    dialogTrigger.current = event.currentTarget
+    setActionError('')
+    setFieldErrors({})
+    setActionDialog({ type, entry })
+    if (type === 'assign') {
+      loadAssignableBeds()
+    } else {
+      bedRequestId.current += 1
+      setBedsLoading(false)
+      setBedsError('')
+      setAssignableBeds([])
+    }
+  }
+
+  function closeAction() {
+    bedRequestId.current += 1
+    setActionDialog(null)
+    window.requestAnimationFrame(() => {
+      if (dialogTrigger.current?.isConnected) {
+        dialogTrigger.current.focus()
+      } else {
+        registerButton.current?.focus()
+      }
+    })
+  }
+
+  function refreshAfterMutation() {
+    setRefreshVersion((version) => version + 1)
+    window.dispatchEvent(new Event(WAITLIST_UPDATED_EVENT))
+  }
+
+  async function handleActionSubmit(payload) {
+    if (!actionDialog || actionInProgress.current) {
+      return
+    }
+
+    const { entry, type } = actionDialog
+    actionInProgress.current = true
+    setSubmitting(true)
+    setActionError('')
+    setFieldErrors({})
+
+    try {
+      if (type === 'register') {
+        await createWaitlistEntry(payload)
+      } else if (type === 'severity') {
+        await changeWaitlistSeverity(entry.id, payload.severity)
+      } else if (type === 'assign') {
+        await assignWaitlistEntry(entry.id, payload.bed_id)
+      } else if (type === 'cancel') {
+        await cancelWaitlistEntry(entry.id, payload.reason)
+      }
+
+      refreshAfterMutation()
+      closeAction()
+    } catch (error) {
+      if (type === 'register') {
+        const validation = getWaitlistValidationErrors(error)
+        setFieldErrors(validation.fieldErrors)
+        setActionError(
+          validation.formError
+          || (Object.keys(validation.fieldErrors).length
+            ? ''
+            : getWaitlistApiMessage(
+              error,
+              'No se pudo registrar al paciente.',
+            )),
+        )
+      } else {
+        const fallbackMessages = {
+          severity: 'No se pudo cambiar la gravedad.',
+          assign: 'No se pudo asignar la cama.',
+          cancel: 'No se pudo cancelar la entrada.',
+        }
+        setActionError(getWaitlistApiMessage(error, fallbackMessages[type]))
+
+        if (type === 'assign') {
+          refreshAfterMutation()
+          loadAssignableBeds()
+        }
+      }
+    } finally {
+      actionInProgress.current = false
+      setSubmitting(false)
+    }
+  }
+
   return (
     <DashboardPage
+      actions={canManage && (
+        <button
+          className="primary-button"
+          onClick={(event) => openAction('register', null, event)}
+          ref={registerButton}
+          type="button"
+        >
+          Registrar paciente
+        </button>
+      )}
       now={now}
       subtitle="Cola priorizada por el servidor"
       title="Lista de espera"
@@ -159,13 +342,30 @@ function WaitlistPage() {
         <section aria-label="Entradas de lista de espera" className="waitlist-list">
           {entries.map((entry, index) => (
             <WaitlistEntryCard
+              canManage={canManage}
               entry={entry}
               key={entry.id ?? `${entry.document_number ?? 'entrada'}-${index}`}
               now={now}
+              onOpenAction={openAction}
             />
           ))}
         </section>
       ) : null}
+      {actionDialog && canManage && (
+        <WaitlistActionDialog
+          beds={assignableBeds}
+          bedsError={bedsError}
+          bedsLoading={bedsLoading}
+          entry={actionDialog.entry}
+          errorMessage={actionError}
+          fieldErrors={fieldErrors}
+          key={`${actionDialog.type}:${actionDialog.entry?.id ?? 'new'}`}
+          onCancel={closeAction}
+          onSubmit={handleActionSubmit}
+          submitting={submitting}
+          type={actionDialog.type}
+        />
+      )}
     </DashboardPage>
   )
 }

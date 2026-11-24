@@ -22,6 +22,7 @@ import {
   getWaitlistEntries,
   WAITLIST_READ_ROLES,
   WAITLIST_REFRESH_INTERVAL_MS,
+  WAITLIST_UPDATED_EVENT,
 } from '../waitlist/waitlistApi.js'
 import { getSeverityLabel } from '../waitlist/waitlistPresentation.js'
 
@@ -122,10 +123,12 @@ function BedsPage() {
       refreshBeds,
       REFRESH_INTERVAL_MS,
     )
+    window.addEventListener(WAITLIST_UPDATED_EVENT, refreshBeds)
 
     return () => {
       active = false
       window.clearInterval(intervalId)
+      window.removeEventListener(WAITLIST_UPDATED_EVENT, refreshBeds)
     }
   }, [refreshVersion])
 
@@ -162,10 +165,12 @@ function BedsPage() {
       refreshWaitingCount,
       WAITLIST_REFRESH_INTERVAL_MS,
     )
+    window.addEventListener(WAITLIST_UPDATED_EVENT, refreshWaitingCount)
 
     return () => {
       active = false
       window.clearInterval(intervalId)
+      window.removeEventListener(WAITLIST_UPDATED_EVENT, refreshWaitingCount)
     }
   }, [user.role])
 
