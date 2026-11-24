@@ -1,5 +1,7 @@
+import { useRef } from 'react'
 import { NavLink } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import useDialogKeyboardNavigation from './useDialogKeyboardNavigation.js'
 
 const ROLE_LABELS = {
   administrador: 'Administrador',
@@ -44,46 +46,131 @@ function BarraLateralIconos() {
 
 function DashboardHeader({
   title,
+  subtitle,
   updatedAt,
   now,
   searchTerm,
   onSearchChange,
+  actions,
+  showBedTools = false,
 }) {
   const { user } = useAuth()
   const secondsSinceUpdate = updatedAt === null
     ? null
     : Math.max(0, Math.floor((now - updatedAt) / 1000))
+  const headerSubtitle = subtitle ?? (
+    <>
+      <span>UCI</span>
+      <span aria-hidden="true">·</span>
+      <span>
+        {secondsSinceUpdate === null
+          ? 'Esperando actualización'
+          : `Actualizado hace ${secondsSinceUpdate} s`}
+      </span>
+    </>
+  )
 
   return (
     <header className="dashboard-header">
       <div className="dashboard-header__title">
         <h1>{title}</h1>
-        <p className="dashboard-header__subtitle">
-          <span>UCI</span>
-          <span aria-hidden="true">·</span>
-          <span>
-            {secondsSinceUpdate === null
-              ? 'Esperando actualización'
-              : `Actualizado hace ${secondsSinceUpdate} s`}
-          </span>
-        </p>
+        <p className="dashboard-header__subtitle">{headerSubtitle}</p>
       </div>
       <div className="dashboard-header__tools">
-        <label className="dashboard-search">
-          <span className="visually-hidden">Buscar cama por código</span>
-          <input
-            aria-label="Buscar cama por código"
-            onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Buscar cama por código"
-            type="search"
-            value={searchTerm}
-          />
-        </label>
-        <span className="dashboard-role">
-          {ROLE_LABELS[user.role] || user.role}
-        </span>
+        {actions ? (
+          <div className="dashboard-header__actions">{actions}</div>
+        ) : showBedTools ? (
+          <>
+            <label className="dashboard-search">
+              <span className="visually-hidden">Buscar cama por código</span>
+              <input
+                aria-label="Buscar cama por código"
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder="Buscar cama por código"
+                type="search"
+                value={searchTerm}
+              />
+            </label>
+            <span className="dashboard-role">
+              {ROLE_LABELS[user.role] || user.role}
+            </span>
+          </>
+        ) : null}
       </div>
     </header>
+  )
+}
+
+function DashboardPage({
+  title,
+  subtitle = 'Gestión operativa UCI',
+  actions,
+  showBedTools,
+  children,
+  ...headerProps
+}) {
+  return (
+    <div className="dashboard-layout">
+      <BarraLateralIconos />
+      <main className="dashboard-content">
+        <DashboardHeader
+          actions={actions}
+          showBedTools={showBedTools}
+          subtitle={subtitle}
+          title={title}
+          {...headerProps}
+        />
+        <div className="dashboard-page-content">{children}</div>
+      </main>
+    </div>
+  )
+}
+
+function ConfirmationDialog({
+  title,
+  message,
+  confirmLabel,
+  destructive = false,
+  submitting = false,
+  onCancel,
+  onConfirm,
+}) {
+  const dialogRef = useRef(null)
+  useDialogKeyboardNavigation(dialogRef, onCancel, submitting)
+
+  return (
+    <div className="dialog-backdrop">
+      <section
+        aria-describedby="confirmation-dialog-message"
+        aria-labelledby="confirmation-dialog-title"
+        aria-modal="true"
+        className="confirmation-dialog glass"
+        ref={dialogRef}
+        role="dialog"
+      >
+        <h2 id="confirmation-dialog-title">{title}</h2>
+        <p id="confirmation-dialog-message">{message}</p>
+        <div className="form-actions">
+          <button
+            autoFocus
+            className="secondary-button"
+            disabled={submitting}
+            onClick={onCancel}
+            type="button"
+          >
+            Cancelar
+          </button>
+          <button
+            className={`primary-button${destructive ? ' primary-button--danger' : ''}`}
+            disabled={submitting}
+            onClick={onConfirm}
+            type="button"
+          >
+            {submitting ? 'Procesando...' : confirmLabel}
+          </button>
+        </div>
+      </section>
+    </div>
   )
 }
 
@@ -139,7 +226,9 @@ function OcupacionKPI({ occupied, total, color }) {
 
 export {
   BarraLateralIconos,
+  ConfirmationDialog,
   DashboardHeader,
+  DashboardPage,
   IndicadorKPI,
   OcupacionKPI,
 }

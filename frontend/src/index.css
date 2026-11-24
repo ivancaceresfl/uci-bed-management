@@ -29,7 +29,7 @@
   --text-primary: #eaf0fa;
   --text-secondary: #9fb0c7;
   --text-tertiary: #b8c6db;
-  --text-on-accent: #fff;
+  --text-on-accent: #08111f;
   --surface-glass: rgb(255 255 255 / 5%);
   --surface-border: rgb(255 255 255 / 9%);
   --surface-solid: #111b2e;
@@ -38,17 +38,25 @@
   --sidebar-item-background: rgb(255 255 255 / 4%);
   --role-background: rgb(59 130 246 / 18%);
   --role-text: #bfd6ff;
+  --status-active: #34d399;
+  --status-active-background: rgb(52 211 153 / 14%);
+  --status-inactive: #9fb0c7;
+  --status-inactive-background: rgb(159 176 199 / 12%);
+  --status-danger: #f87171;
+  --table-header-background: rgb(255 255 255 / 4%);
+  --table-separator: rgb(255 255 255 / 7%);
+  --table-row-hover: rgb(255 255 255 / 4%);
   --accent-gradient: linear-gradient(135deg, #3b82f6, #06b6d4);
   --accent-shadow: 0 6px 20px rgb(59 130 246 / 45%);
   --input-background: rgb(255 255 255 / 6%);
-  --input-border: rgb(255 255 255 / 8%);
-  --focus-ring: #93c5fd;
+  --input-border: rgb(255 255 255 / 12%);
+  --focus-ring: #60a5fa;
   --ring-track: rgb(255 255 255 / 10%);
   --modal-backdrop: rgb(0 0 0 / 65%);
   --modal-shadow: 0 20px 60px rgb(0 0 0 / 40%);
   --error-background: rgb(248 113 113 / 12%);
   --error-border: rgb(248 113 113 / 45%);
-  --error-text: #fecaca;
+  --error-text: #f87171;
 }
 
 * {

@@ -12,8 +12,7 @@ import {
   getBedStatusLabel,
 } from './bedPresentation.js'
 import {
-  BarraLateralIconos,
-  DashboardHeader,
+  DashboardPage,
   IndicadorKPI,
   OcupacionKPI,
 } from './DashboardChrome.jsx'
@@ -177,17 +176,14 @@ function BedsPage() {
   }
 
   return (
-    <div className="dashboard-layout">
-      <BarraLateralIconos />
-      <main className="beds-page">
-        <DashboardHeader
-          now={now}
-          onSearchChange={setSearchTerm}
-          searchTerm={searchTerm}
-          title="Tablero de camas"
-          updatedAt={lastUpdatedAt}
-        />
-
+    <DashboardPage
+      now={now}
+      onSearchChange={setSearchTerm}
+      searchTerm={searchTerm}
+      showBedTools
+      title="Tablero de camas"
+      updatedAt={lastUpdatedAt}
+    >
         {errorMessage && (
           <p className="message message-error" role="alert">
             {errorMessage}
@@ -266,8 +262,7 @@ function BedsPage() {
             submitting={submittingStatus}
           />
         )}
-      </main>
-    </div>
+    </DashboardPage>
   )
 }
 

@@ -5,7 +5,11 @@ import {
   getManagedBeds,
   setBedActive,
 } from './bedsApi.js'
-import { getBedStatusLabel } from './bedPresentation.js'
+import {
+  getBedStatusColor,
+  getBedStatusLabel,
+} from './bedPresentation.js'
+import { ConfirmationDialog, DashboardPage } from './DashboardChrome.jsx'
 
 const FILTER_OPTIONS = [
   { value: 'all', label: 'Todas las camas' },
@@ -20,6 +24,7 @@ function BedsAdminPage() {
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
   const [pendingBedId, setPendingBedId] = useState(null)
+  const [confirmationTarget, setConfirmationTarget] = useState(null)
 
   useEffect(() => {
     let active = true
@@ -44,13 +49,17 @@ function BedsAdminPage() {
     }
   }, [filter, refreshVersion])
 
-  async function handleToggleActive(bed) {
-    const nextActive = !bed.is_active
-    const actionLabel = nextActive ? 'activar' : 'desactivar'
-    if (!window.confirm(`¿Deseas ${actionLabel} la cama ${bed.code}?`)) {
+  function handleToggleActive(bed) {
+    setConfirmationTarget(bed)
+  }
+
+  async function confirmToggleActive() {
+    if (!confirmationTarget) {
       return
     }
-
+    const bed = confirmationTarget
+    const nextActive = !bed.is_active
+    const actionLabel = nextActive ? 'activar' : 'desactivar'
     setPendingBedId(bed.id)
     setActionError('')
     try {
@@ -61,26 +70,26 @@ function BedsAdminPage() {
       )
     } finally {
       setPendingBedId(null)
+      setConfirmationTarget(null)
       setRefreshVersion((version) => version + 1)
     }
   }
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>Administrar camas</h1>
-        </div>
-        <div className="header-actions">
+    <DashboardPage
+      actions={
+        <>
           <Link className="secondary-button button-link" to="/beds">
             Tablero
           </Link>
           <Link className="primary-button button-link" to="/beds/new">
             Registrar cama
           </Link>
-        </div>
-      </header>
+        </>
+      }
+      subtitle="Administración de camas y disponibilidad"
+      title="Administrar camas"
+    >
 
       {loadError && (
         <p className="message message-error" role="alert">{loadError}</p>
@@ -89,7 +98,7 @@ function BedsAdminPage() {
         <p className="message message-error" role="alert">{actionError}</p>
       )}
 
-      <section className="bed-admin-toolbar" aria-label="Filtros de camas">
+      <section className="bed-admin-toolbar glass" aria-label="Filtros de camas">
         <label htmlFor="bed-active-filter">Mostrar</label>
         <select
           id="bed-active-filter"
@@ -111,11 +120,11 @@ function BedsAdminPage() {
           </p>
         )
       ) : beds.length === 0 ? (
-        <section className="user-card">
+        <section className="home-card glass">
           <p>No hay camas para el filtro seleccionado.</p>
         </section>
       ) : (
-        <div className="users-table-wrapper">
+        <div className="users-table-wrapper glass">
           <table className="users-table bed-admin-table">
             <thead>
               <tr>
@@ -132,25 +141,36 @@ function BedsAdminPage() {
                 <tr key={bed.id}>
                   <td>{bed.code}</td>
                   <td>{bed.ward}</td>
-                  <td>{getBedStatusLabel(bed.status)}</td>
-                  <td>{bed.is_active ? 'Activa' : 'Inactiva'}</td>
+                  <td>
+                    <span
+                      className="status-pill status-pill--bed"
+                      style={{ '--s': getBedStatusColor(bed.status) }}
+                    >
+                      {getBedStatusLabel(bed.status)}
+                    </span>
+                  </td>
+                  <td>
+                    <span className={`status-pill status-pill--${bed.is_active ? 'active' : 'inactive'}`}>
+                      {bed.is_active ? 'Activa' : 'Inactiva'}
+                    </span>
+                  </td>
                   <td>{bed.notes || '—'}</td>
                   <td>
                     <div className="user-actions bed-admin-actions">
                       <Link
-                        className="table-link"
+                        className="row-action"
                         to={`/beds/${bed.id}/edit`}
                       >
                         Editar
                       </Link>
                       <Link
-                        className="table-link"
+                        className="row-action"
                         to={`/beds/${bed.id}/history`}
                       >
                         Historial
                       </Link>
                       <button
-                        className="text-button"
+                        className={`row-action${bed.is_active ? ' row-action--danger' : ''}`}
                         disabled={pendingBedId === bed.id}
                         onClick={() => handleToggleActive(bed)}
                         type="button"
@@ -167,7 +187,18 @@ function BedsAdminPage() {
           </table>
         </div>
       )}
-    </main>
+      {confirmationTarget && (
+        <ConfirmationDialog
+          confirmLabel={confirmationTarget.is_active ? 'Desactivar' : 'Activar'}
+          destructive={confirmationTarget.is_active}
+          message={`¿Deseas ${confirmationTarget.is_active ? 'desactivar' : 'activar'} la cama ${confirmationTarget.code}?`}
+          onCancel={() => setConfirmationTarget(null)}
+          onConfirm={confirmToggleActive}
+          submitting={pendingBedId === confirmationTarget.id}
+          title="Confirmar cambio de activación"
+        />
+      )}
+    </DashboardPage>
   )
 }
 

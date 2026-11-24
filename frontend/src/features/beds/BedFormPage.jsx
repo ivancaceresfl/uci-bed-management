@@ -7,6 +7,7 @@ import {
   getBedValidationErrors,
   updateBed,
 } from './bedsApi.js'
+import { DashboardPage } from './DashboardChrome.jsx'
 
 const EMPTY_FORM = {
   code: '',
@@ -101,43 +102,45 @@ function BedFormPage() {
 
   if (loading) {
     return (
-      <main className="page-status" aria-live="polite">
-        Cargando cama...
-      </main>
+      <DashboardPage title={isEditing ? 'Editar cama' : 'Registrar cama'}>
+        <p className="page-status" aria-live="polite">Cargando cama...</p>
+      </DashboardPage>
     )
   }
 
   if (loadError) {
     return (
-      <main className="home-page">
+      <DashboardPage title={isEditing ? 'Editar cama' : 'Registrar cama'}>
         <p className="message message-error" role="alert">{loadError}</p>
-        <Link className="table-link" to="/beds/manage">
+        <Link className="secondary-button button-link" to="/beds/manage">
           Volver a administración de camas
         </Link>
-      </main>
+      </DashboardPage>
     )
   }
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>{isEditing ? 'Editar cama' : 'Registrar cama'}</h1>
-        </div>
+    <DashboardPage
+      actions={
         <Link className="secondary-button button-link" to="/beds/manage">
           Volver a camas
         </Link>
-      </header>
+      }
+      subtitle="Administración de camas"
+      title={isEditing ? 'Editar cama' : 'Registrar cama'}
+    >
 
-      <section className="user-card user-form-card">
-        {formError && (
-          <p className="message message-error" role="alert">{formError}</p>
+      <section className="home-card user-form-card glass">
+        {(formError || Object.keys(fieldErrors).length > 0) && (
+          <p className="message message-error" role="alert">
+            {formError || 'Corrige los errores indicados para continuar.'}
+          </p>
         )}
         <form className="user-form" onSubmit={handleSubmit}>
           <label htmlFor="bed-code">Código</label>
           <input
             aria-describedby={fieldErrors.code?.length ? 'bed-code-error' : undefined}
+            aria-invalid={Boolean(fieldErrors.code?.length)}
             autoComplete="off"
             id="bed-code"
             name="code"
@@ -150,6 +153,7 @@ function BedFormPage() {
           <label htmlFor="bed-ward">Sala o unidad</label>
           <input
             aria-describedby={fieldErrors.ward?.length ? 'bed-ward-error' : undefined}
+            aria-invalid={Boolean(fieldErrors.ward?.length)}
             id="bed-ward"
             name="ward"
             onChange={handleChange}
@@ -161,6 +165,7 @@ function BedFormPage() {
           <label htmlFor="bed-notes">Notas (opcional)</label>
           <textarea
             aria-describedby={fieldErrors.notes?.length ? 'bed-notes-error' : undefined}
+            aria-invalid={Boolean(fieldErrors.notes?.length)}
             id="bed-notes"
             name="notes"
             onChange={handleChange}
@@ -183,7 +188,7 @@ function BedFormPage() {
           </div>
         </form>
       </section>
-    </main>
+    </DashboardPage>
   )
 }
 

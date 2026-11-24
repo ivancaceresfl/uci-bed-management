@@ -4,7 +4,11 @@ import {
   getBedApiMessage,
   getBedHistory,
 } from './bedsApi.js'
-import { getBedStatusLabel } from './bedPresentation.js'
+import {
+  getBedStatusColor,
+  getBedStatusLabel,
+} from './bedPresentation.js'
+import { DashboardPage } from './DashboardChrome.jsx'
 
 function formatDateTime(value) {
   const date = new Date(value)
@@ -44,16 +48,15 @@ function BedHistoryPage() {
   }, [id])
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>Historial de cama</h1>
-        </div>
+    <DashboardPage
+      actions={
         <Link className="secondary-button button-link" to="/beds/manage">
           Administración de camas
         </Link>
-      </header>
+      }
+      subtitle="Trazabilidad de cambios de estado"
+      title="Historial de cama"
+    >
 
       {errorMessage && (
         <p className="message message-error" role="alert">{errorMessage}</p>
@@ -66,12 +69,12 @@ function BedHistoryPage() {
           </p>
         )
       ) : history.length === 0 ? (
-        <section className="user-card">
+        <section className="home-card glass">
           <p>Esta cama todavía no tiene registros de historial.</p>
         </section>
       ) : (
-        <div className="users-table-wrapper">
-          <table className="users-table">
+        <div className="users-table-wrapper glass">
+          <table className="users-table history-table">
             <thead>
               <tr>
                 <th scope="col">Estado anterior</th>
@@ -86,10 +89,24 @@ function BedHistoryPage() {
                 <tr key={entry.id}>
                   <td>
                     {entry.previous_status
-                      ? getBedStatusLabel(entry.previous_status)
+                      ? (
+                        <span
+                          className="status-pill status-pill--bed"
+                          style={{ '--s': getBedStatusColor(entry.previous_status) }}
+                        >
+                          {getBedStatusLabel(entry.previous_status)}
+                        </span>
+                      )
                       : 'Registro inicial'}
                   </td>
-                  <td>{getBedStatusLabel(entry.new_status)}</td>
+                  <td>
+                    <span
+                      className="status-pill status-pill--bed"
+                      style={{ '--s': getBedStatusColor(entry.new_status) }}
+                    >
+                      {getBedStatusLabel(entry.new_status)}
+                    </span>
+                  </td>
                   <td>{entry.changed_by_username || entry.changed_by || '—'}</td>
                   <td>{formatDateTime(entry.created_at)}</td>
                   <td>{entry.comment || '—'}</td>
@@ -99,7 +116,7 @@ function BedHistoryPage() {
           </table>
         </div>
       )}
-    </main>
+    </DashboardPage>
   )
 }
 
