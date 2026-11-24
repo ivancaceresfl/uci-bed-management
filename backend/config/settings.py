@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     'apps.core.apps.CoreConfig',
     'apps.accounts.apps.AccountsConfig',
     'apps.beds.apps.BedsConfig',
+    'apps.waitlist.apps.WaitlistConfig',
 ]
 
 MIDDLEWARE = [

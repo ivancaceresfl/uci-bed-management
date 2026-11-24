@@ -3,10 +3,12 @@ from rest_framework import serializers
 from apps.beds.choices import BedStatus
 from apps.beds.models import Bed, BedStatusLog, normalize_bed_code
 from apps.beds.services import allowed_transitions_for, create_bed
+from apps.waitlist.permissions import WAITLIST_READ_ROLES
 
 
 class BedReadSerializer(serializers.ModelSerializer):
     allowed_transitions = serializers.SerializerMethodField()
+    occupant_severity = serializers.SerializerMethodField()
 
     class Meta:
         model = Bed
@@ -20,8 +22,20 @@ class BedReadSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
             "allowed_transitions",
+            "occupant_severity",
         )
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if (
+            getattr(user, "role", None) not in WAITLIST_READ_ROLES
+            or instance.status != BedStatus.OCUPADA
+        ):
+            data.pop("occupant_severity", None)
+        return data
 
     def get_allowed_transitions(self, obj):
         request = self.context.get("request")
@@ -31,6 +45,9 @@ class BedReadSerializer(serializers.ModelSerializer):
             role=getattr(user, "role", None),
             is_active=obj.is_active,
         )
+
+    def get_occupant_severity(self, obj):
+        return getattr(obj, "occupant_severity", None)
 
 
 class BedWriteSerializer(serializers.ModelSerializer):
