@@ -21,6 +21,11 @@ export async function getActiveBeds() {
   return getList(data, 'camas')
 }
 
+export async function getBedsForAssignment() {
+  const { data } = await api.get('/api/beds/')
+  return getList(data, 'camas')
+}
+
 export async function getManagedBeds(filter) {
   const params = filter === 'all' ? {} : { is_active: filter }
   const { data } = await api.get('/api/beds/', { params })

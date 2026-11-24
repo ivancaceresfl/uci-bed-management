@@ -51,7 +51,7 @@ function BedHistoryPage() {
     <DashboardPage
       actions={
         <Link className="secondary-button button-link" to="/beds/manage">
-          Administración de camas
+          ← Volver
         </Link>
       }
       subtitle="Trazabilidad de cambios de estado"

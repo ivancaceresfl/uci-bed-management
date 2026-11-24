@@ -43,6 +43,9 @@
   --status-inactive: #9fb0c7;
   --status-inactive-background: rgb(159 176 199 / 12%);
   --status-danger: #f87171;
+  --severity-critical: #fb7185;
+  --severity-urgent: #fb923c;
+  --severity-stable: #2dd4bf;
   --table-header-background: rgb(255 255 255 / 4%);
   --table-separator: rgb(255 255 255 / 7%);
   --table-row-hover: rgb(255 255 255 / 4%);
