@@ -9,17 +9,17 @@ final corresponde al personal de salud.
 HU-07, HU-08, HU-09 y HU-10 (ver `docs/backlog.md`).
 
 ## Sprint Backlog
-- T-01 Crear la aplicación `waitlist`, los modelos de entradas e historial y sus migraciones.
-- T-02 Implementar permisos por rol para consultar, registrar, clasificar, asignar, cancelar y consultar historial.
-- T-03 Implementar servicios y endpoints de lista, alta, cambio explícito de gravedad, asignación y cancelación.
-- T-04 Ordenar en el servidor por gravedad y antigüedad, e identificar la primera entrada en espera como sugerida.
-- T-05 Asignar camas disponibles con bloqueo de entrada y cama, transacción atómica y uso del servicio central de camas.
-- T-06 Registrar un historial inmutable por API de altas, cambios de gravedad, asignaciones y cancelaciones.
-- T-07 Crear un comando idempotente para cargar datos de ejemplo exclusivamente ficticios.
-- T-08 Cubrir modelos, servicios, endpoints, permisos, concurrencia y errores con pruebas funcionales.
-- T-09 Implementar la pantalla de lista de espera con orden del servidor, gravedad, tiempo de espera y consulta periódica.
-- T-10 Añadir alta, cambio explícito de gravedad, cancelación con motivo y asignación de cama desde la interfaz.
-- T-11 Integrar el indicador de pacientes en espera en el tablero y verificar los flujos completos.
+- [x] T-01 Crear la aplicación `waitlist`, los modelos de entradas e historial y sus migraciones.
+- [x] T-02 Implementar permisos por rol para consultar, registrar, clasificar, asignar, cancelar y consultar historial.
+- [x] T-03 Implementar servicios y endpoints de lista, alta, cambio explícito de gravedad, asignación y cancelación.
+- [x] T-04 Ordenar en el servidor por gravedad y antigüedad, e identificar la primera entrada en espera como sugerida.
+- [x] T-05 Asignar camas disponibles con bloqueo de entrada y cama, transacción atómica y uso del servicio central de camas.
+- [x] T-06 Registrar un historial inmutable por API de altas, cambios de gravedad, asignaciones y cancelaciones.
+- [x] T-07 Crear un comando idempotente para cargar datos de ejemplo exclusivamente ficticios.
+- [x] T-08 Cubrir modelos, servicios, endpoints, permisos, concurrencia y errores con pruebas funcionales.
+- [x] T-09 Implementar la pantalla de lista de espera con orden del servidor, gravedad, tiempo de espera y consulta periódica.
+- [x] T-10 Añadir alta, cambio explícito de gravedad, cancelación con motivo y asignación de cama desde la interfaz.
+- [x] T-11 Integrar el indicador de pacientes en espera en el tablero y verificar los flujos completos.
 
 ## Criterios de aceptación
 - Administrador y médico pueden registrar y clasificar entradas; administrador, médico y enfermería pueden consultar la lista; los demás roles reciben 403. El historial es solo para administrador. Los permisos se determinan por `role`, no por `is_staff` ni `is_superuser`.
