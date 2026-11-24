@@ -21,8 +21,9 @@ HU-01, HU-02, HU-03, HU-04, HU-05, HU-06 (ver `docs/backlog.md`).
 - [x] T-11 Implementar el tablero de camas con códigos de color.
 - [x] T-12 Implementar la actualización de estado de cama.
 - [x] T-13 Realizar pruebas funcionales del módulo de camas.
-- [x] T-14 Realizar pruebas de control de acceso por roles.(Usuarios)
+- [x] T-14 Realizar pruebas de control de acceso por roles (usuarios y camas).
 - [x] T-15 (adicional) Reactivación de usuarios (endpoint y botón en la interfaz).
+- [x] T-16 (adicional) Rediseño visual "Centro de mando" del frontend (tokens, menú, cabecera, indicadores y pantallas existentes).
 
 ## Criterios de aceptación
 - El usuario puede iniciar sesión con credenciales válidas.
