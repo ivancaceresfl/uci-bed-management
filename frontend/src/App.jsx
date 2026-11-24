@@ -7,8 +7,10 @@ import BedsPage from './features/beds/BedsPage.jsx'
 import BedsAdminPage from './features/beds/BedsAdminPage.jsx'
 import BedFormPage from './features/beds/BedFormPage.jsx'
 import BedHistoryPage from './features/beds/BedHistoryPage.jsx'
+import WaitlistPage from './features/waitlist/WaitlistPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import BedsAdminAccess from './routes/BedsAdminAccess.jsx'
+import WaitlistAccess from './routes/WaitlistAccess.jsx'
 import UsersAccess from './routes/UsersAccess.jsx'
 import './App.css'
 
@@ -29,6 +31,16 @@ function App() {
         element={
           <ProtectedRoute>
             <BedsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/waitlist"
+        element={
+          <ProtectedRoute>
+            <WaitlistAccess>
+              <WaitlistPage />
+            </WaitlistAccess>
           </ProtectedRoute>
         }
       />

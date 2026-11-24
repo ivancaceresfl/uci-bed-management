@@ -12,6 +12,12 @@ const ROLE_LABELS = {
   mantenimiento: 'Mantenimiento',
 }
 
+const WAITLIST_READ_ROLES = new Set([
+  'administrador',
+  'medico',
+  'enfermeria',
+])
+
 function BarraLateralIconos() {
   const { user } = useAuth()
 
@@ -28,6 +34,18 @@ function BarraLateralIconos() {
       >
         <span aria-hidden="true">C</span>
       </NavLink>
+      {WAITLIST_READ_ROLES.has(user.role) && (
+        <NavLink
+          aria-label="Espera"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          title="Espera"
+          to="/waitlist"
+        >
+          <span aria-hidden="true">E</span>
+        </NavLink>
+      )}
       {user.role === 'administrador' && (
         <NavLink
           aria-label="Usuarios"

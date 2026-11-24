@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
 import BedStatusDialog from './BedStatusDialog.jsx'
 import {
   changeBedStatus,
@@ -16,9 +17,17 @@ import {
   IndicadorKPI,
   OcupacionKPI,
 } from './DashboardChrome.jsx'
+import {
+  getWaitlistApiMessage,
+  getWaitlistEntries,
+  WAITLIST_READ_ROLES,
+  WAITLIST_REFRESH_INTERVAL_MS,
+} from '../waitlist/waitlistApi.js'
+import { getSeverityLabel } from '../waitlist/waitlistPresentation.js'
 
 const REFRESH_INTERVAL_MS = 15_000
 const EMPTY_BEDS = []
+const EMPTY_WAITLIST_ROLES = new Set(WAITLIST_READ_ROLES)
 const STATUS_LEGEND_ORDER = [
   'ocupada',
   'disponible',
@@ -31,6 +40,10 @@ function CamaCard({ bed, onChooseTransition }) {
   const transitions = Array.isArray(bed.allowed_transitions)
     ? bed.allowed_transitions
     : []
+  const occupantSeverity = bed.status === 'ocupada'
+    && typeof bed.occupant_severity === 'string'
+    ? getSeverityLabel(bed.occupant_severity)
+    : null
 
   return (
     <article
@@ -39,7 +52,9 @@ function CamaCard({ bed, onChooseTransition }) {
     >
       <h3>{bed.code}</h3>
       <span className="bed-card__status">
-        {getBedStatusLabel(bed.status)}
+        {occupantSeverity
+          ? `${getBedStatusLabel(bed.status)} · ${occupantSeverity}`
+          : getBedStatusLabel(bed.status)}
       </span>
       <p className="bed-card__ward">{bed.ward}</p>
       {bed.notes && <p className="bed-card__notes">{bed.notes}</p>}
@@ -66,7 +81,10 @@ function CamaCard({ bed, onChooseTransition }) {
 }
 
 function BedsPage() {
+  const { user } = useAuth()
   const [beds, setBeds] = useState(null)
+  const [waitingCount, setWaitingCount] = useState(null)
+  const [waitlistError, setWaitlistError] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   const [searchTerm, setSearchTerm] = useState('')
@@ -110,6 +128,46 @@ function BedsPage() {
       window.clearInterval(intervalId)
     }
   }, [refreshVersion])
+
+  useEffect(() => {
+    if (!EMPTY_WAITLIST_ROLES.has(user.role)) {
+      return undefined
+    }
+
+    let active = true
+    let requestId = 0
+
+    async function refreshWaitingCount() {
+      const currentRequestId = ++requestId
+      try {
+        const entries = await getWaitlistEntries('en_espera')
+        if (active && currentRequestId === requestId) {
+          setWaitingCount(entries.length)
+          setWaitlistError('')
+        }
+      } catch (error) {
+        if (active && currentRequestId === requestId) {
+          setWaitlistError(
+            getWaitlistApiMessage(
+              error,
+              'No se pudo cargar el indicador de lista de espera.',
+            ),
+          )
+        }
+      }
+    }
+
+    refreshWaitingCount()
+    const intervalId = window.setInterval(
+      refreshWaitingCount,
+      WAITLIST_REFRESH_INTERVAL_MS,
+    )
+
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [user.role])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -189,6 +247,11 @@ function BedsPage() {
             {errorMessage}
           </p>
         )}
+        {EMPTY_WAITLIST_ROLES.has(user.role) && waitlistError && (
+          <p className="message message-error" role="alert">
+            {waitlistError}
+          </p>
+        )}
 
         <section aria-label="Indicadores de camas" className="kpi-grid">
           <OcupacionKPI
@@ -198,6 +261,12 @@ function BedsPage() {
           />
           <IndicadorKPI label="Libres" value={availableCount} />
           <IndicadorKPI label="En limpieza" value={cleaningCount} />
+          {EMPTY_WAITLIST_ROLES.has(user.role) && (
+            <IndicadorKPI
+              label="En espera"
+              value={waitingCount === null ? '—' : waitingCount}
+            />
+          )}
         </section>
 
         <section className="bed-legend glass" aria-label="Leyenda de estados">

@@ -540,7 +540,7 @@
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 14px;
   margin-bottom: 20px;
 }
@@ -747,6 +747,116 @@
 
 .bed-dialog__form textarea {
   min-height: 88px;
+}
+
+.waitlist-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.waitlist-toolbar label {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.waitlist-toolbar select {
+  min-width: 180px;
+  min-height: var(--size-touch-target);
+  padding: 9px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  background: var(--input-background);
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+.waitlist-list {
+  display: grid;
+  gap: 14px;
+}
+
+.waitlist-card {
+  min-width: 0;
+  padding: 18px 20px;
+}
+
+.waitlist-card__heading,
+.waitlist-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.waitlist-card__heading h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+}
+
+.waitlist-card__document,
+.waitlist-card__metadata p {
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.waitlist-card__reason {
+  white-space: pre-wrap;
+}
+
+.waitlist-card__footer {
+  justify-content: flex-start;
+  margin-top: 16px;
+}
+
+.waitlist-severity,
+.waitlist-suggested {
+  display: inline-flex;
+  min-height: var(--size-touch-target);
+  align-items: center;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--severity-color) 45%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--severity-color) 16%, transparent);
+  color: var(--severity-color);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+}
+
+.waitlist-severity--critico {
+  --severity-color: var(--severity-critical);
+}
+
+.waitlist-severity--urgente {
+  --severity-color: var(--severity-urgent);
+}
+
+.waitlist-severity--estable {
+  --severity-color: var(--severity-stable);
+}
+
+.waitlist-severity--unknown {
+  --severity-color: var(--text-tertiary);
+}
+
+.waitlist-suggested {
+  min-height: 34px;
+  border-color: var(--role-text);
+  background: var(--role-background);
+  color: var(--role-text);
+}
+
+.waitlist-card__wait,
+.waitlist-card__position {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
 }
 
 @media (max-width: 1100px) {
