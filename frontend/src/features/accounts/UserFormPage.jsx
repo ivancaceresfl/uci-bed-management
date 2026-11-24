@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import api from '../../api/client.js'
 import { useAuth } from '../../auth/useAuth.js'
+import { ConfirmationDialog, DashboardPage } from '../beds/DashboardChrome.jsx'
 import { getApiMessage, getUserValidationErrors } from './userErrors.js'
 
 const emptyForm = {
@@ -27,6 +28,7 @@ function UserFormPage() {
   const [loadError, setLoadError] = useState('')
   const [isActive, setIsActive] = useState(true)
   const [statusSubmitting, setStatusSubmitting] = useState(false)
+  const [showStatusConfirmation, setShowStatusConfirmation] = useState(false)
   const isCurrentUser = isEditing && form.username === currentUser.username
 
   useEffect(() => {
@@ -112,19 +114,19 @@ function UserFormPage() {
     }
   }
 
-  async function handleToggleActive() {
-    const action = isActive ? 'deactivate' : 'activate'
-    const actionLabel = isActive ? 'desactivar' : 'activar'
+  function handleToggleActive() {
     if (
       isActive &&
       isCurrentUser
     ) {
       return
     }
-    if (!window.confirm(`¿Deseas ${actionLabel} la cuenta de ${form.username}?`)) {
-      return
-    }
+    setShowStatusConfirmation(true)
+  }
 
+  async function confirmToggleActive() {
+    const action = isActive ? 'deactivate' : 'activate'
+    const actionLabel = isActive ? 'desactivar' : 'activar'
     setStatusSubmitting(true)
     setFormError('')
     try {
@@ -139,6 +141,7 @@ function UserFormPage() {
       )
     } finally {
       setStatusSubmitting(false)
+      setShowStatusConfirmation(false)
     }
   }
 
@@ -154,42 +157,52 @@ function UserFormPage() {
   }
 
   if (loading) {
-    return <main className="page-status" aria-live="polite">Cargando formulario...</main>
+    return (
+      <DashboardPage title={isEditing ? 'Editar usuario' : 'Crear usuario'}>
+        <p className="page-status" aria-live="polite">Cargando formulario...</p>
+      </DashboardPage>
+    )
   }
 
   if (loadError) {
     return (
-      <main className="home-page">
+      <DashboardPage title={isEditing ? 'Editar usuario' : 'Crear usuario'}>
         <p className="message message-error" role="alert">{loadError}</p>
-        <Link className="table-link" to="/users">Volver a usuarios</Link>
-      </main>
+        <Link className="secondary-button button-link" to="/users">
+          Volver a usuarios
+        </Link>
+      </DashboardPage>
     )
   }
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>{isEditing ? 'Editar usuario' : 'Crear usuario'}</h1>
-        </div>
+    <DashboardPage
+      actions={
         <Link className="secondary-button button-link" to="/users">
           Volver a usuarios
         </Link>
-      </header>
+      }
+      subtitle="Gestión de usuarios y roles"
+      title={isEditing ? 'Editar usuario' : 'Crear usuario'}
+    >
 
-      <section className="user-card user-form-card">
-        {formError && (
-          <p className="message message-error" role="alert">{formError}</p>
+      <section className="home-card user-form-card glass">
+        {(formError || Object.keys(fieldErrors).length > 0) && (
+          <p className="message message-error" role="alert">
+            {formError || 'Corrige los errores indicados para continuar.'}
+          </p>
         )}
         <form className="user-form" onSubmit={handleSubmit}>
           {isEditing && (
             <section className="account-status" aria-label="Estado de la cuenta">
               <p>
-                Estado: <strong>{isActive ? 'Activo' : 'Inactivo'}</strong>
+                Estado:{' '}
+                <span className={`status-pill status-pill--${isActive ? 'active' : 'inactive'}`}>
+                  {isActive ? 'Activo' : 'Inactivo'}
+                </span>
               </p>
               <button
-                className="text-button"
+                className={`row-action${isActive ? ' row-action--danger' : ''}`}
                 disabled={statusSubmitting || (isActive && isCurrentUser)}
                 onClick={handleToggleActive}
                 type="button"
@@ -205,6 +218,7 @@ function UserFormPage() {
           <input
             aria-describedby={fieldErrors.username?.length ? 'username-error' : undefined}
             autoComplete="username"
+            aria-invalid={Boolean(fieldErrors.username?.length)}
             id="username"
             name="username"
             onChange={handleChange}
@@ -217,6 +231,7 @@ function UserFormPage() {
           <input
             aria-describedby={fieldErrors.first_name?.length ? 'first_name-error' : undefined}
             autoComplete="given-name"
+            aria-invalid={Boolean(fieldErrors.first_name?.length)}
             id="first_name"
             name="first_name"
             onChange={handleChange}
@@ -229,6 +244,7 @@ function UserFormPage() {
           <input
             aria-describedby={fieldErrors.last_name?.length ? 'last_name-error' : undefined}
             autoComplete="family-name"
+            aria-invalid={Boolean(fieldErrors.last_name?.length)}
             id="last_name"
             name="last_name"
             onChange={handleChange}
@@ -241,6 +257,7 @@ function UserFormPage() {
           <input
             aria-describedby={fieldErrors.email?.length ? 'email-error' : undefined}
             autoComplete="email"
+            aria-invalid={Boolean(fieldErrors.email?.length)}
             id="email"
             name="email"
             onChange={handleChange}
@@ -255,6 +272,7 @@ function UserFormPage() {
               <input
                 aria-describedby={fieldErrors.password?.length ? 'password-error' : undefined}
                 autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.password?.length)}
                 id="password"
                 name="password"
                 onChange={handleChange}
@@ -268,6 +286,7 @@ function UserFormPage() {
 
           <label htmlFor="role">Rol</label>
           <select
+            aria-invalid={Boolean(fieldErrors.role?.length)}
             aria-describedby={fieldErrors.role?.length ? 'role-error' : undefined}
             disabled={isCurrentUser}
             id="role"
@@ -300,7 +319,18 @@ function UserFormPage() {
           </div>
         </form>
       </section>
-    </main>
+      {showStatusConfirmation && (
+        <ConfirmationDialog
+          confirmLabel={isActive ? 'Desactivar' : 'Activar'}
+          destructive={isActive}
+          message={`¿Deseas ${isActive ? 'desactivar' : 'activar'} la cuenta de ${form.username}?`}
+          onCancel={() => setShowStatusConfirmation(false)}
+          onConfirm={confirmToggleActive}
+          submitting={statusSubmitting}
+          title="Confirmar cambio de estado"
+        />
+      )}
+    </DashboardPage>
   )
 }
 

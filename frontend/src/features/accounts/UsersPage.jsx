@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../../api/client.js'
 import { useAuth } from '../../auth/useAuth.js'
+import { ConfirmationDialog, DashboardPage } from '../beds/DashboardChrome.jsx'
 import { getApiMessage } from './userErrors.js'
 
 function getList(data) {
@@ -21,6 +22,7 @@ function UsersPage() {
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [updatingUserId, setUpdatingUserId] = useState(null)
+  const [confirmationTarget, setConfirmationTarget] = useState(null)
 
   function fetchUsers() {
     return Promise.all([
@@ -76,15 +78,20 @@ function UsersPage() {
     }
   }
 
-  async function handleToggleActive(target) {
+  function handleToggleActive(target) {
     if (target.is_active && target.username === user.username) {
       return
     }
-    const action = target.is_active ? 'deactivate' : 'activate'
-    const actionLabel = target.is_active ? 'Desactivar' : 'Activar'
-    if (!window.confirm(`¿${actionLabel} la cuenta de ${target.username}?`)) {
+    setConfirmationTarget(target)
+  }
+
+  async function confirmToggleActive() {
+    if (!confirmationTarget) {
       return
     }
+    const target = confirmationTarget
+    const action = target.is_active ? 'deactivate' : 'activate'
+    const actionLabel = target.is_active ? 'Desactivar' : 'Activar'
 
     setErrorMessage('')
     setUpdatingUserId(target.id)
@@ -97,6 +104,7 @@ function UsersPage() {
       )
     } finally {
       setUpdatingUserId(null)
+      setConfirmationTarget(null)
     }
   }
 
@@ -105,21 +113,20 @@ function UsersPage() {
   )
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>Usuarios</h1>
-        </div>
-        <div className="header-actions">
+    <DashboardPage
+      actions={
+        <>
           <Link className="secondary-button button-link" to="/">
             Inicio
           </Link>
           <Link className="primary-button button-link" to="/users/new">
             Crear usuario
           </Link>
-        </div>
-      </header>
+        </>
+      }
+      subtitle="Gestión de usuarios y roles"
+      title="Usuarios"
+    >
 
       {errorMessage && (
         <p className="message message-error" role="alert">
@@ -130,11 +137,11 @@ function UsersPage() {
       {loading ? (
         <p className="page-status" aria-live="polite">Cargando usuarios...</p>
       ) : users.length === 0 ? (
-        <section className="user-card">
+        <section className="home-card glass">
           <p>No hay usuarios registrados.</p>
         </section>
       ) : (
-        <div className="users-table-wrapper">
+        <div className="users-table-wrapper glass">
           <table className="users-table">
             <thead>
               <tr>
@@ -156,17 +163,25 @@ function UsersPage() {
                   <tr key={target.id}>
                     <td>{name || '—'}</td>
                     <td>{target.username}</td>
-                    <td>{roleLabels[target.role] || target.role}</td>
-                    <td>{target.is_active ? 'Activo' : 'Inactivo'}</td>
+                    <td>
+                      <span className="status-pill status-pill--role">
+                        {roleLabels[target.role] || target.role}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`status-pill status-pill--${target.is_active ? 'active' : 'inactive'}`}>
+                        {target.is_active ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
                     <td className="user-actions">
                       <Link
-                        className="table-link"
+                        className="row-action"
                         to={`/users/${target.id}/edit`}
                       >
                         Editar
                       </Link>
                       <button
-                        className="text-button"
+                        className={`row-action${target.is_active ? ' row-action--danger' : ''}`}
                         disabled={updatingUserId === target.id || (isCurrentUser && target.is_active)}
                         onClick={() => handleToggleActive(target)}
                         title={isCurrentUser && target.is_active ? 'No puedes desactivar tu propia cuenta.' : undefined}
@@ -184,7 +199,18 @@ function UsersPage() {
           </table>
         </div>
       )}
-    </main>
+      {confirmationTarget && (
+        <ConfirmationDialog
+          confirmLabel={confirmationTarget.is_active ? 'Desactivar' : 'Activar'}
+          destructive={confirmationTarget.is_active}
+          message={`¿${confirmationTarget.is_active ? 'Desactivar' : 'Activar'} la cuenta de ${confirmationTarget.username}?`}
+          onCancel={() => setConfirmationTarget(null)}
+          onConfirm={confirmToggleActive}
+          submitting={updatingUserId === confirmationTarget.id}
+          title="Confirmar cambio de estado"
+        />
+      )}
+    </DashboardPage>
   )
 }
 

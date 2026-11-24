@@ -45,10 +45,10 @@ function LoginPage() {
 
   return (
     <main className="auth-page">
-      <section className="auth-card" aria-labelledby="login-title">
-        <p className="eyebrow">Gestión operativa UCI</p>
+      <section className="auth-card glass" aria-labelledby="login-title">
+        <p className="auth-brand">Gestión operativa UCI</p>
         <h1 id="login-title">Iniciar sesión</h1>
-        <p className="muted">Ingresa con tu cuenta institucional.</p>
+        <p className="auth-subtitle">Ingresa con tu cuenta institucional.</p>
 
         {sessionError && (
           <p className="message message-error" role="alert">

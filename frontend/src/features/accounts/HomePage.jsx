@@ -1,22 +1,21 @@
 import { useAuth } from '../../auth/useAuth.js'
 import { Link } from 'react-router-dom'
+import { DashboardPage } from '../beds/DashboardChrome.jsx'
 
 function HomePage() {
   const { logout, user } = useAuth()
 
   return (
-    <main className="home-page">
-      <header className="home-header">
-        <div>
-          <p className="eyebrow">Gestión operativa UCI</p>
-          <h1>Inicio</h1>
-        </div>
+    <DashboardPage
+      actions={
         <button className="secondary-button" onClick={logout} type="button">
           Cerrar sesión
         </button>
-      </header>
-
-      <section className="user-card" aria-labelledby="welcome-title">
+      }
+      subtitle="Resumen de gestión operativa"
+      title="Inicio"
+    >
+      <section className="home-card glass" aria-labelledby="welcome-title">
         <h2 id="welcome-title">Bienvenido, {user.first_name || user.username}</h2>
         <dl className="user-details">
           <div>
@@ -30,32 +29,34 @@ function HomePage() {
         </dl>
       </section>
 
-      <section className="user-card module-card" aria-labelledby="beds-title">
+      <section className="home-card module-card glass" aria-labelledby="beds-title">
         <div>
           <h2 id="beds-title">Camas</h2>
           <p>Consulta el estado actual de las camas de UCI.</p>
         </div>
-        <Link className="primary-button button-link" to="/beds">
+        <Link className="secondary-button button-link" to="/beds">
           Abrir tablero
         </Link>
       </section>
 
       {user.role === 'administrador' && (
-        <section className="user-card admin-card" aria-labelledby="admin-title">
+        <section className="home-card admin-card glass" aria-labelledby="admin-title">
           <h2 id="admin-title">Administración</h2>
           <ul className="admin-links">
             <li>
-              <Link className="table-link" to="/users">Gestionar usuarios</Link>
+              <Link className="secondary-button button-link" to="/users">
+                Gestionar usuarios
+              </Link>
             </li>
             <li>
-              <Link className="table-link" to="/beds/manage">
+              <Link className="secondary-button button-link" to="/beds/manage">
                 Administrar camas
               </Link>
             </li>
           </ul>
         </section>
       )}
-    </main>
+    </DashboardPage>
   )
 }
 

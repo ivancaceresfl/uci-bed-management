@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import useDialogKeyboardNavigation from './useDialogKeyboardNavigation.js'
 
 function BedStatusDialog({
   bed,
@@ -9,6 +10,8 @@ function BedStatusDialog({
   onConfirm,
 }) {
   const [comment, setComment] = useState('')
+  const dialogRef = useRef(null)
+  useDialogKeyboardNavigation(dialogRef, onCancel, submitting)
 
   function handleSubmit(event) {
     event.preventDefault()
@@ -20,7 +23,8 @@ function BedStatusDialog({
       <section
         aria-labelledby="bed-dialog-title"
         aria-modal="true"
-        className="bed-dialog"
+        className="bed-dialog glass"
+        ref={dialogRef}
         role="dialog"
       >
         <h2 id="bed-dialog-title">Confirmar cambio de estado</h2>

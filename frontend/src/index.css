@@ -1,13 +1,62 @@
 :root {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
-  color: #20332f;
-  background: #f3f7f6;
+  font-family: var(--font-family-base);
+  color: var(--text-primary);
+  background: var(--page-background);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-weight: 400;
+
+  --font-family-base: Inter, Arial, sans-serif;
+  --font-size-screen-title: 26px;
+  --font-size-subtitle: 13px;
+  --font-size-card-title: 16px;
+  --font-size-caption: 12px;
+  --font-size-button: 14px;
+  --font-size-kpi: 28px;
+  --radius-card: 20px;
+  --radius-button: 14px;
+  --radius-control: 14px;
+  --radius-input: 12px;
+  --radius-pill: 999px;
+  --size-touch-target: 44px;
+  --sidebar-width: 72px;
+  --sidebar-icon-size: 44px;
+  --page-background: #080d18;
+  --page-glow-blue: #1b2e5a;
+  --page-glow-teal: #0f3b4a;
+  --text-primary: #eaf0fa;
+  --text-secondary: #9fb0c7;
+  --text-tertiary: #b8c6db;
+  --text-on-accent: #08111f;
+  --surface-glass: rgb(255 255 255 / 5%);
+  --surface-border: rgb(255 255 255 / 9%);
+  --surface-solid: #111b2e;
+  --surface-hover: rgb(255 255 255 / 10%);
+  --sidebar-border: rgb(255 255 255 / 7%);
+  --sidebar-item-background: rgb(255 255 255 / 4%);
+  --role-background: rgb(59 130 246 / 18%);
+  --role-text: #bfd6ff;
+  --status-active: #34d399;
+  --status-active-background: rgb(52 211 153 / 14%);
+  --status-inactive: #9fb0c7;
+  --status-inactive-background: rgb(159 176 199 / 12%);
+  --status-danger: #f87171;
+  --table-header-background: rgb(255 255 255 / 4%);
+  --table-separator: rgb(255 255 255 / 7%);
+  --table-row-hover: rgb(255 255 255 / 4%);
+  --accent-gradient: linear-gradient(135deg, #3b82f6, #06b6d4);
+  --accent-shadow: 0 6px 20px rgb(59 130 246 / 45%);
+  --input-background: rgb(255 255 255 / 6%);
+  --input-border: rgb(255 255 255 / 12%);
+  --focus-ring: #60a5fa;
+  --ring-track: rgb(255 255 255 / 10%);
+  --modal-backdrop: rgb(0 0 0 / 65%);
+  --modal-shadow: 0 20px 60px rgb(0 0 0 / 40%);
+  --error-background: rgb(248 113 113 / 12%);
+  --error-border: rgb(248 113 113 / 45%);
+  --error-text: #f87171;
 }
 
 * {
@@ -18,15 +67,50 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  color: var(--text-primary);
+  background:
+    radial-gradient(900px 500px at top right, var(--page-glow-blue) 0%, transparent 60%),
+    radial-gradient(700px 500px at bottom left, var(--page-glow-teal) 0%, transparent 55%),
+    var(--page-background);
 }
 
 button,
-input {
+input,
+textarea,
+select {
   font: inherit;
 }
 
 button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
 a:focus-visible {
-  outline: 3px solid #82b8ad;
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
+}
+
+.glass {
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-card);
+  background: var(--surface-glass);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+@supports not (backdrop-filter: blur(12px)) {
+  .glass {
+    background: var(--surface-solid);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
