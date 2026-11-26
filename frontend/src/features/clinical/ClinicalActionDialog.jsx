@@ -21,7 +21,9 @@ function ClinicalActionDialog({
     priority: 'rutina',
     notes: '',
     reason: '',
+    result_text: '',
   })
+  const [resultError, setResultError] = useState('')
   const dialogRef = useRef(null)
   useDialogKeyboardNavigation(dialogRef, onCancel, submitting)
 
@@ -30,6 +32,8 @@ function ClinicalActionDialog({
     lab: 'Nueva solicitud',
     suspend: 'Suspender indicación',
     cancel: 'Cancelar solicitud',
+    sample: 'Registrar toma de muestra',
+    result: 'Cargar resultado',
   }
   const isReasonAction = type === 'suspend' || type === 'cancel'
   const reasonId = 'clinical-action-reason'
@@ -69,6 +73,16 @@ function ClinicalActionDialog({
         priority: form.priority,
         notes: form.notes.trim(),
       })
+    } else if (type === 'sample') {
+      onSubmit({})
+    } else if (type === 'result') {
+      const resultText = form.result_text.trim()
+      if (!resultText) {
+        setResultError('El resultado es obligatorio.')
+        return
+      }
+      setResultError('')
+      onSubmit({ result_text: resultText })
     } else {
       onSubmit({ reason: form.reason.trim() })
     }
@@ -218,6 +232,58 @@ function ClinicalActionDialog({
             </>
           )}
 
+          {type === 'sample' && (
+            <p>
+              Confirma que se tomó la muestra de este examen. La solicitud
+              cambiará a “Muestra tomada”.
+            </p>
+          )}
+
+          {type === 'result' && (
+            <>
+              <label htmlFor="clinical-result-text">Resultado</label>
+              <textarea
+                autoFocus
+                aria-describedby={[
+                  'clinical-result-warning',
+                  'clinical-result-count',
+                  resultError ? 'clinical-result-local-error' : null,
+                  fieldErrors.result_text?.length
+                    ? 'clinical-result_text-error'
+                    : null,
+                ].filter(Boolean).join(' ')}
+                aria-invalid={Boolean(resultError || fieldErrors.result_text?.length)}
+                disabled={submitting}
+                id="clinical-result-text"
+                maxLength={2000}
+                name="result_text"
+                onChange={(event) => {
+                  updateField(event)
+                  setResultError('')
+                }}
+                required
+                rows={7}
+                value={form.result_text}
+              />
+              <span className="waitlist-dialog__warning" id="clinical-result-warning">
+                No incluya nombre ni documento del paciente en el resultado.
+              </span>
+              <span className="waitlist-dialog__counter" id="clinical-result-count">
+                {form.result_text.length}/2000 caracteres
+              </span>
+              {resultError && (
+                <span
+                  className="field-error"
+                  id="clinical-result-local-error"
+                  role="alert"
+                >
+                  {resultError}
+                </span>
+              )}
+              {renderFieldError('result_text')}
+            </>
+          )}
+
           {isReasonAction && (
             <>
               <label htmlFor={reasonId}>Motivo</label>
@@ -245,6 +311,7 @@ function ClinicalActionDialog({
 
           <div className="form-actions">
             <button
+              autoFocus={type === 'sample'}
               className="secondary-button"
               disabled={submitting}
               onClick={onCancel}
@@ -253,7 +320,13 @@ function ClinicalActionDialog({
               Volver
             </button>
             <button className="primary-button" disabled={submitting} type="submit">
-              {submitting ? 'Guardando...' : 'Confirmar'}
+              {submitting
+                ? 'Guardando...'
+                : type === 'sample'
+                  ? 'Confirmar toma'
+                  : type === 'result'
+                    ? 'Confirmar carga'
+                    : 'Confirmar'}
             </button>
           </div>
         </form>

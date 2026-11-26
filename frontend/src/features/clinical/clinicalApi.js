@@ -23,6 +23,29 @@ export async function createLabRequest(request) {
   return data
 }
 
+export async function getLabTray() {
+  const { data } = await api.get('/api/lab/tray/')
+  const requests = Array.isArray(data)
+    ? data
+    : Array.isArray(data?.results)
+      ? data.results
+      : null
+  if (!requests) {
+    throw new Error('La respuesta de la bandeja de laboratorio tiene un formato no válido.')
+  }
+  return requests
+}
+
+export function takeLabSample(requestId) {
+  return api.post(`/api/lab/requests/${requestId}/take-sample/`)
+}
+
+export function recordLabResult(requestId, resultText) {
+  return api.post(`/api/lab/requests/${requestId}/result/`, {
+    result_text: resultText,
+  })
+}
+
 export async function cancelLabRequest(requestId, reason) {
   const { data } = await api.post(
     `/api/lab/requests/${requestId}/cancel/`,
@@ -66,6 +89,7 @@ const CLINICAL_FIELDS = new Set([
   'priority',
   'notes',
   'reason',
+  'result_text',
 ])
 
 export function getClinicalValidationErrors(error) {
