@@ -28,12 +28,12 @@ cubre HU-13 y HU-14.
 - [x] S3-10 Registrar apps y rutas; generar migraciones iniciales de clinical y lab.
 
 ### Entrega 3A — Frontend
-- [ ] S3-11 Añadir enlace a la ficha clínica desde la tarjeta de cama ocupada.
-- [ ] S3-12 Implementar ficha por cama con indicaciones, estados de solicitudes y resultados permitidos.
-- [ ] S3-13 Implementar formularios de indicación y solicitud con validación y errores por campo.
-- [ ] S3-14 Implementar ruta `/lab`, bandeja por prioridad y formularios de toma/resultados.
-- [ ] S3-15 Añadir indicador de resultados nuevos y acción de marcar visto para médico.
-- [ ] S3-16 Verificar roles, carga, error, vacío, accesibilidad y actualización sin WebSockets.
+- [x] S3-11 Añadir enlace a la ficha clínica desde la tarjeta de cama ocupada.
+- [x] S3-12 Implementar ficha por cama con indicaciones, estados de solicitudes y resultados permitidos.
+- [x] S3-13 Implementar formularios de indicación y solicitud con validación y errores por campo.
+- [x] S3-14 Implementar ruta `/lab`, bandeja por prioridad y formularios de toma/resultados.
+- [x] S3-15 Añadir indicador de resultados nuevos y acción de marcar visto para médico.
+- [x] S3-16 Verificar roles, carga, error, vacío, accesibilidad y actualización sin WebSockets.
 
 ### Entrega 3B
 - [ ] S3-17 Definir el modelo, campos, validaciones y permisos de signos vitales (HU-13).
