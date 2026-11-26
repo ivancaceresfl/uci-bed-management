@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Case, F, IntegerField, Value, When, Window
+from django.db.models import Case, F, IntegerField, OuterRef, Subquery, Value, When, Window
 from django.db.models.functions import RowNumber
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -48,6 +48,45 @@ def ordered_waitlist(*, status=WaitlistStatus.EN_ESPERA):
         .annotate(queue_position=Window(expression=RowNumber(), order_by=ordering))
         .order_by("severity_rank", "created_at", "pk")
     )
+
+
+def active_inpatient_entries():
+    latest_assignment = (
+        WaitlistEntry.objects.filter(
+            assigned_bed_id=OuterRef("assigned_bed_id"),
+            status=WaitlistStatus.ASIGNADO,
+        )
+        .order_by("-assigned_at", "-pk")
+        .values("pk")[:1]
+    )
+    return (
+        WaitlistEntry.objects.filter(
+            status=WaitlistStatus.ASIGNADO,
+            assigned_bed__status=BedStatus.OCUPADA,
+        )
+        .annotate(latest_assignment_id=Subquery(latest_assignment))
+        .filter(pk=F("latest_assignment_id"))
+    )
+
+
+def lock_active_inpatient_entry(*, entry_id):
+    entry = get_object_or_404(
+        WaitlistEntry.objects.select_for_update(),
+        pk=entry_id,
+    )
+    if entry.assigned_bed_id is None:
+        raise ValidationError(
+            {"entry": "El paciente no está internado activamente."}
+        )
+    get_object_or_404(
+        Bed.objects.select_for_update(),
+        pk=entry.assigned_bed_id,
+    )
+    if not active_inpatient_entries().filter(pk=entry.pk).exists():
+        raise ValidationError(
+            {"entry": "El paciente no está internado activamente."}
+        )
+    return entry
 
 
 @transaction.atomic

@@ -20,6 +20,7 @@ from apps.waitlist.serializers import (
     WaitlistLogReadSerializer,
     WaitlistNursingReadSerializer,
     WaitlistSeverityChangeSerializer,
+    waitlist_entry_read_serializer_for_role,
 )
 from apps.waitlist.services import (
     assign_entry,
@@ -81,11 +82,7 @@ class WaitlistEntryViewSet(viewsets.GenericViewSet):
 
     def get_entry_read_serializer_class(self):
         role = getattr(self.request.user, "role", None)
-        if role in (UserRole.ADMINISTRADOR, UserRole.MEDICO):
-            return WaitlistEntryReadSerializer
-        if role == UserRole.ENFERMERIA:
-            return WaitlistNursingReadSerializer
-        raise PermissionDenied("Su rol no puede consultar la lista de espera.")
+        return waitlist_entry_read_serializer_for_role(role)
 
     def serialize_entry(self, entry):
         serializer_class = self.get_entry_read_serializer_class()

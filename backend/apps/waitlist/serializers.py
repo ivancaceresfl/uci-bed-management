@@ -1,5 +1,6 @@
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.choices import UserRole
 from apps.beds.models import Bed
@@ -167,3 +168,11 @@ class WaitlistLogReadSerializer(serializers.ModelSerializer):
             "detail",
         )
         read_only_fields = fields
+
+
+def waitlist_entry_read_serializer_for_role(role):
+    if role in (UserRole.ADMINISTRADOR, UserRole.MEDICO):
+        return WaitlistEntryReadSerializer
+    if role == UserRole.ENFERMERIA:
+        return WaitlistNursingReadSerializer
+    raise PermissionDenied("Su rol no puede consultar la lista de espera.")
