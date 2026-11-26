@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import BedStatusDialog from './BedStatusDialog.jsx'
 import {
@@ -29,6 +30,11 @@ import { getSeverityLabel } from '../waitlist/waitlistPresentation.js'
 const REFRESH_INTERVAL_MS = 15_000
 const EMPTY_BEDS = []
 const EMPTY_WAITLIST_ROLES = new Set(WAITLIST_READ_ROLES)
+const CLINICAL_READ_ROLES = new Set([
+  'administrador',
+  'medico',
+  'enfermeria',
+])
 const STATUS_LEGEND_ORDER = [
   'ocupada',
   'disponible',
@@ -37,7 +43,7 @@ const STATUS_LEGEND_ORDER = [
   'en_mantenimiento',
 ]
 
-function CamaCard({ bed, onChooseTransition }) {
+function CamaCard({ bed, onChooseTransition, canReadClinical }) {
   const transitions = Array.isArray(bed.allowed_transitions)
     ? bed.allowed_transitions
     : []
@@ -60,7 +66,7 @@ function CamaCard({ bed, onChooseTransition }) {
       <p className="bed-card__ward">{bed.ward}</p>
       {bed.notes && <p className="bed-card__notes">{bed.notes}</p>}
 
-      {transitions.length > 0 && (
+      {(transitions.length > 0 || (canReadClinical && bed.status === 'ocupada')) && (
         <div
           aria-label={`Acciones para ${bed.code}`}
           className="bed-card__actions"
@@ -75,6 +81,14 @@ function CamaCard({ bed, onChooseTransition }) {
               Cambiar a {getBedStatusLabel(toStatus)}
             </button>
           ))}
+          {canReadClinical && bed.status === 'ocupada' && (
+            <Link
+              className="secondary-button button-link"
+              to={`/beds/${bed.id}/patient`}
+            >
+              Ver ficha
+            </Link>
+          )}
         </div>
       )}
     </article>
@@ -313,6 +327,7 @@ function BedsPage() {
                   {wardBeds.map((bed) => (
                     <CamaCard
                       bed={bed}
+                      canReadClinical={CLINICAL_READ_ROLES.has(user.role)}
                       key={bed.id}
                       onChooseTransition={handleChooseTransition}
                     />

@@ -21,16 +21,63 @@ el administrador.
 | Consultar lista de espera | X | X | X | | | |
 | Consultar historial de lista de espera | X | | | | | |
 | Asignar cama a paciente | X | X | | | | |
-| Indicaciones médicas y pedidos de laboratorio | | X | | | | |
+| Crear y suspender indicaciones médicas / crear solicitudes | X | X | | | | |
+| Consultar indicaciones médicas | X | X | X | | | |
+| Consultar resultados de laboratorio | X | X | | | | |
+| Consultar estado de solicitudes de pacientes activos | X | X | X | | | |
 | Signos vitales y checklist de medicación | | | X | | | |
 | Solicitar limpieza de cama | | | X | | | |
-| Cargar resultados de laboratorio | | | | X | | |
+| Bandeja, toma de muestras y carga de resultados | | | | X | | |
+| Marcar resultado como visto | | X | | | | |
 | Bandeja de limpieza | | | | | X | |
 | Bandeja de mantenimiento | | | | | | X |
 | Reportes e indicadores | X | | | | | |
 
 Esta matriz es la propuesta inicial; se ajusta conforme avanzan los sprints y la valida el Product Owner.
 Los permisos finos (por ejemplo, qué transición puede hacer cada rol) se definen en cada HU.
+
+## Pacientes internados, indicaciones y laboratorio
+Un paciente internado activo es una entrada de `waitlist` en estado `asignado`, cuya cama sigue
+`ocupada` y que representa la asignación más reciente de esa cama. Esta definición se obtiene mediante
+una única función o queryset compartido por los módulos clínico y laboratorio. La ficha por cama
+responde `404` si no existe un paciente activo.
+
+Las indicaciones médicas se crean y suspenden explícitamente por administrador o médico; administrador,
+médico y enfermería pueden consultarlas. Una indicación activa no puede repetir el mismo fármaco y vía
+para el mismo paciente. El fármaco se normaliza para comparar recortando extremos, colapsando espacios
+y convirtiendo a minúsculas; el valor de presentación conserva su escritura y espacios normalizados.
+La vía es una lista fija y se compara sin distinguir mayúsculas ni espacios: oral, intravenosa,
+intramuscular, subcutanea, sublingual, inhalatoria, enteral, topica y rectal. Fármaco: máximo 120
+caracteres; dosis: 100; frecuencia: entero de 1 a 24 horas; motivo de suspensión: 200. Las
+restricciones se validan en modelo y servicio, además del serializer.
+
+Administrador y médico pueden crear solicitudes de laboratorio. Enfermería consulta el estado de
+solicitudes de todos los pacientes activos, sin recibir texto de resultados. La solicitud usa exámenes
+de una lista fija, prioridad `rutina` o `urgente` y notas de hasta 200 caracteres.
+
+La bandeja `/api/lab/tray/` es exclusiva del rol laboratorio, incluye solicitudes de pacientes activos
+y se ordena por urgencia y luego antigüedad. Presenta nombre, edad, código de cama, examen, prioridad y
+notas; nunca documento ni motivo de ingreso. Solo laboratorio puede tomar muestras y cargar resultados;
+administrador recibe `403` en ambas acciones aunque sea superusuario. No se puede tomar una muestra
+cuando el paciente ya no está activo; sí se puede cargar el resultado de una muestra previamente tomada.
+Las transiciones se bloquean y ejecutan transaccionalmente. Un resultado es obligatorio, recortado y de
+hasta 2000 caracteres; una vez cargado no se edita. La cancelación de solicitudes pendientes corresponde
+a administrador o médico y requiere motivo de hasta 200 caracteres.
+
+La respuesta exitosa de `POST /api/lab/requests/{id}/result/` incluye `result_text` como confirmación
+únicamente para el rol laboratorio que acaba de registrarlo. Laboratorio no puede consultar después el
+resultado por bandeja, listado ni detalle. Enfermería nunca recibe `result_text`.
+
+El campo `notes` de la solicitud, limitado a 200 caracteres, se muestra en la bandeja porque laboratorio
+necesita indicaciones operativas para tomar la muestra. Es texto libre y no se sanea automáticamente;
+el formulario del frontend debe mostrar una advertencia visible para no incluir nombres, documentos ni
+notas clínicas.
+
+El médico puede marcar un resultado como visto. `result_seen_at` es único por resultado: el primer médico
+que lo marca elimina el indicador `has_new_result` para todos los usuarios que consultan ese registro.
+Los listados de resultados de administrador y médico indican `has_new_result`.
+Los eventos de laboratorio registran usuario, fecha y acción, pero nunca copian el texto del resultado
+ni las notas clínicas.
 
 ## Estados de la cama y transiciones permitidas
 Estados: `ocupada`, `en_limpieza`, `en_mantenimiento`, `disponible`, `reservada`.

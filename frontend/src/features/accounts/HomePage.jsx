@@ -34,6 +34,18 @@ function HomePage() {
         </Link>
       </section>
 
+      {user.role === 'laboratorio' && (
+        <section className="home-card module-card glass" aria-labelledby="laboratory-title">
+          <div>
+            <h2 id="laboratory-title">Laboratorio</h2>
+            <p>Consulta solicitudes, registra muestras y carga resultados.</p>
+          </div>
+          <Link className="secondary-button button-link" to="/lab">
+            Abrir bandeja
+          </Link>
+        </section>
+      )}
+
       {user.role === 'administrador' && (
         <section className="home-card admin-card glass" aria-labelledby="admin-title">
           <h2 id="admin-title">Administración</h2>

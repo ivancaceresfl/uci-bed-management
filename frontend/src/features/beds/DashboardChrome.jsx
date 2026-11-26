@@ -55,6 +55,13 @@ function NavigationIcon({ name }) {
           <path d="M9 6h11M9 12h11M9 18h11" />
         </svg>
       )
+    case 'laboratory':
+      return (
+        <svg {...iconProps}>
+          <path d="M9 3h6m-5 0v7l-5.5 9.2A1.9 1.9 0 0 0 6.1 22h11.8a1.9 1.9 0 0 0 1.6-2.8L14 10V3" />
+          <path d="M8 16h8m-6-3h4" />
+        </svg>
+      )
     case 'manageBeds':
       return (
         <svg {...iconProps}>
@@ -118,6 +125,19 @@ function BarraLateralIconos() {
           to="/waitlist"
         >
           <NavigationIcon name="waitlist" />
+        </NavLink>
+      )}
+      {user.role === 'laboratorio' && (
+        <NavLink
+          aria-label="Laboratorio"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Laboratorio"
+          to="/lab"
+        >
+          <NavigationIcon name="laboratory" />
         </NavLink>
       )}
       {user.role === 'administrador' && (

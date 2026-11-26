@@ -805,6 +805,227 @@
   text-align: right;
 }
 
+.clinical-summary,
+.clinical-section {
+  min-width: 0;
+  padding: 20px;
+}
+
+.clinical-summary {
+  display: grid;
+  gap: 18px;
+}
+
+.clinical-summary h2,
+.clinical-section h2,
+.clinical-results h3 {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.clinical-summary__bed,
+.clinical-empty,
+.clinical-result__date {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+}
+
+.clinical-patient-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.clinical-patient-fields dt {
+  margin-bottom: 4px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.clinical-patient-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.clinical-section__heading,
+.clinical-result__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.clinical-table-scroll {
+  width: 100%;
+  min-width: 0;
+  margin-top: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+}
+
+.clinical-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.clinical-table--lab {
+  min-width: 600px;
+}
+
+.clinical-table th,
+.clinical-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--table-separator);
+  vertical-align: middle;
+}
+
+.clinical-table th {
+  background: var(--table-header-background);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.clinical-table td {
+  overflow-wrap: anywhere;
+}
+
+.clinical-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.clinical-table td .row-action {
+  white-space: normal;
+}
+
+.status-pill--urgent {
+  background: var(--error-background);
+  color: var(--error-text);
+}
+
+.clinical-unseen-count {
+  margin: 16px 0 0;
+  color: var(--role-text);
+  font-weight: 700;
+}
+
+.clinical-results {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.clinical-results h3 {
+  font-size: var(--font-size-card-title);
+}
+
+.clinical-result {
+  min-width: 0;
+  padding: 16px;
+}
+
+.clinical-result h4 {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.clinical-result__text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.lab-tray-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 68px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.lab-tray-toolbar label {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.lab-tray-toolbar select {
+  min-width: 180px;
+  min-height: var(--size-touch-target);
+  padding: 9px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  background: var(--input-background);
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+.lab-tray-card {
+  min-width: 0;
+  padding: 16px;
+}
+
+.lab-tray-table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+}
+
+.lab-tray-table {
+  width: 100%;
+  min-width: 1120px;
+  border-collapse: collapse;
+  color: var(--text-primary);
+  text-align: left;
+}
+
+.lab-tray-table th,
+.lab-tray-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--table-separator);
+  vertical-align: middle;
+}
+
+.lab-tray-table th {
+  background: var(--table-header-background);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+  white-space: nowrap;
+}
+
+.lab-tray-table td {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.lab-tray-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.lab-tray-actions {
+  display: flex;
+  min-width: 210px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.clinical-dialog {
+  max-width: 640px;
+}
+
+.clinical-dialog select,
+.clinical-dialog input {
+  color-scheme: dark;
+}
+
 .waitlist-card__actions {
   display: flex;
   flex-wrap: wrap;

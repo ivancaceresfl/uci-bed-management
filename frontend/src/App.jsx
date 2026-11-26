@@ -8,10 +8,14 @@ import BedsAdminPage from './features/beds/BedsAdminPage.jsx'
 import BedFormPage from './features/beds/BedFormPage.jsx'
 import BedHistoryPage from './features/beds/BedHistoryPage.jsx'
 import WaitlistPage from './features/waitlist/WaitlistPage.jsx'
+import PatientClinicalPage from './features/clinical/PatientClinicalPage.jsx'
+import LabTrayPage from './features/lab/LabTrayPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import BedsAdminAccess from './routes/BedsAdminAccess.jsx'
 import WaitlistAccess from './routes/WaitlistAccess.jsx'
 import UsersAccess from './routes/UsersAccess.jsx'
+import ClinicalAccess from './routes/ClinicalAccess.jsx'
+import LaboratoryAccess from './routes/LaboratoryAccess.jsx'
 import './App.css'
 
 function App() {
@@ -35,12 +39,32 @@ function App() {
         }
       />
       <Route
+        path="/beds/:id/patient"
+        element={
+          <ProtectedRoute>
+            <ClinicalAccess>
+              <PatientClinicalPage />
+            </ClinicalAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
         path="/waitlist"
         element={
           <ProtectedRoute>
             <WaitlistAccess>
               <WaitlistPage />
             </WaitlistAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/lab"
+        element={
+          <ProtectedRoute>
+            <LaboratoryAccess>
+              <LabTrayPage />
+            </LaboratoryAccess>
           </ProtectedRoute>
         }
       />

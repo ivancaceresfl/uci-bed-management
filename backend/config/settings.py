@@ -34,6 +34,8 @@ INSTALLED_APPS = [
     'apps.accounts.apps.AccountsConfig',
     'apps.beds.apps.BedsConfig',
     'apps.waitlist.apps.WaitlistConfig',
+    'apps.clinical.apps.ClinicalConfig',
+    'apps.lab.apps.LabConfig',
 ]
 
 MIDDLEWARE = [
