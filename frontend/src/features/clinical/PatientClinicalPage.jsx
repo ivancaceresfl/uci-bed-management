@@ -1,0 +1,474 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth.js'
+import { getBed } from '../beds/bedsApi.js'
+import { DashboardPage } from '../beds/DashboardChrome.jsx'
+import {
+  cancelLabRequest,
+  createLabRequest,
+  createMedicationOrder,
+  getClinicalApiMessage,
+  getClinicalBed,
+  getClinicalValidationErrors,
+  markLabResultSeen,
+  suspendMedicationOrder,
+} from './clinicalApi.js'
+import ClinicalActionDialog from './ClinicalActionDialog.jsx'
+import {
+  formatClinicalDate,
+  getExamLabel,
+  getLabStatusLabel,
+  getOrderStatusLabel,
+  getPriorityLabel,
+  getRouteLabel,
+} from './clinicalPresentation.js'
+
+const CLINICAL_MANAGE_ROLES = new Set(['administrador', 'medico'])
+const REFRESH_INTERVAL_MS = 15_000
+const PATIENT_FIELDS = [
+  ['full_name', 'Nombre'],
+  ['document_number', 'Documento'],
+  ['age', 'Edad'],
+  ['reason', 'Motivo de ingreso'],
+  ['severity', 'Gravedad'],
+  ['status', 'Estado de ingreso'],
+]
+
+function getLoadError(error) {
+  if (error.response?.status === 404) {
+    return 'La cama no tiene un paciente internado activo'
+  }
+  if (error.response?.status === 403) {
+    return 'No autorizado'
+  }
+  return getClinicalApiMessage(error, 'No se pudo cargar la ficha clínica.')
+}
+
+function PatientSummary({ patient, bed }) {
+  return (
+    <section aria-labelledby="clinical-patient-title" className="clinical-summary glass">
+      <div>
+        <h2 id="clinical-patient-title">
+          {patient.full_name || 'Ficha del paciente'}
+        </h2>
+        <p className="clinical-summary__bed">
+          Cama {bed?.code ?? '—'}{bed?.ward ? ` · ${bed.ward}` : ''}
+        </p>
+      </div>
+      <dl className="clinical-patient-fields">
+        {PATIENT_FIELDS.filter(([key]) => patient[key] !== undefined
+          && patient[key] !== null).map(([key, label]) => (
+          <div key={key}>
+            <dt>{label}</dt>
+            <dd>{String(patient[key]) || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+function PatientClinicalPage() {
+  const { id: bedId } = useParams()
+  const { user } = useAuth()
+  const canManage = CLINICAL_MANAGE_ROLES.has(user.role)
+  const canMarkSeen = user.role === 'medico'
+  const [profile, setProfile] = useState(null)
+  const [bed, setBed] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [dialog, setDialog] = useState(null)
+  const [dialogError, setDialogError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
+  const [submitting, setSubmitting] = useState(false)
+  const [busyRequestId, setBusyRequestId] = useState(null)
+  const [markSeenError, setMarkSeenError] = useState('')
+  const dialogTrigger = useRef(null)
+  const actionInProgress = useRef(false)
+  const requestInProgress = useRef(false)
+
+  const refresh = useCallback(() => {
+    setRefreshVersion((version) => version + 1)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    let requestId = 0
+
+    async function loadProfile() {
+      const currentRequestId = ++requestId
+      try {
+        const [loadedProfile, bedResponse] = await Promise.all([
+          getClinicalBed(bedId),
+          getBed(bedId),
+        ])
+        if (active && currentRequestId === requestId) {
+          setProfile(loadedProfile)
+          setBed(bedResponse.data)
+          setLastUpdatedAt(Date.now())
+          setLoadError('')
+        }
+      } catch (error) {
+        if (active && currentRequestId === requestId) {
+          setLoadError(getLoadError(error))
+        }
+      } finally {
+        if (active && currentRequestId === requestId) {
+          setLoading(false)
+        }
+      }
+    }
+
+    loadProfile()
+    const intervalId = window.setInterval(loadProfile, REFRESH_INTERVAL_MS)
+    return () => {
+      active = false
+      window.clearInterval(intervalId)
+    }
+  }, [bedId, refreshVersion])
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(intervalId)
+  }, [])
+
+  function openDialog(type, item, event) {
+    dialogTrigger.current = event.currentTarget
+    setDialog({ type, item })
+    setDialogError('')
+    setFieldErrors({})
+  }
+
+  function restoreDialogFocus() {
+    window.requestAnimationFrame(() => {
+      if (dialogTrigger.current?.isConnected) {
+        dialogTrigger.current.focus()
+      }
+    })
+  }
+
+  function closeDialog() {
+    if (submitting) {
+      return
+    }
+    setDialog(null)
+    setDialogError('')
+    setFieldErrors({})
+    restoreDialogFocus()
+  }
+
+  async function submitDialog(payload) {
+    if (!dialog || actionInProgress.current) {
+      return
+    }
+
+    actionInProgress.current = true
+    setSubmitting(true)
+    setDialogError('')
+    setFieldErrors({})
+    try {
+      if (dialog.type === 'order') {
+        await createMedicationOrder(payload)
+      } else if (dialog.type === 'lab') {
+        await createLabRequest(payload)
+      } else if (dialog.type === 'suspend') {
+        await suspendMedicationOrder(dialog.item.id, payload.reason)
+      } else if (dialog.type === 'cancel') {
+        await cancelLabRequest(dialog.item.id, payload.reason)
+      }
+      setDialog(null)
+      restoreDialogFocus()
+      refresh()
+    } catch (error) {
+      const validation = getClinicalValidationErrors(error)
+      setFieldErrors(validation.fieldErrors)
+      setDialogError(
+        validation.formError
+        || (Object.keys(validation.fieldErrors).length
+          ? ''
+          : getClinicalApiMessage(error, 'No se pudo completar la acción.')),
+      )
+    } finally {
+      actionInProgress.current = false
+      setSubmitting(false)
+    }
+  }
+
+  async function handleMarkSeen(requestId) {
+    if (requestInProgress.current) {
+      return
+    }
+    requestInProgress.current = true
+    setBusyRequestId(requestId)
+    setMarkSeenError('')
+    try {
+      await markLabResultSeen(requestId)
+      refresh()
+    } catch (error) {
+      setMarkSeenError(
+        getClinicalApiMessage(error, 'No se pudo marcar el resultado como visto.'),
+      )
+      refresh()
+    } finally {
+      requestInProgress.current = false
+      setBusyRequestId(null)
+    }
+  }
+
+  const medicationOrders = Array.isArray(profile?.medication_orders)
+    ? profile.medication_orders
+    : []
+  const labRequests = Array.isArray(profile?.lab_requests)
+    ? profile.lab_requests
+    : []
+  const unseenCount = Number.isFinite(profile?.unseen_results_count)
+    ? profile.unseen_results_count
+    : null
+  const backAction = (
+    <Link className="secondary-button button-link" to="/beds">
+      ← Volver
+    </Link>
+  )
+
+  return (
+    <DashboardPage
+      actions={backAction}
+      title="Ficha clínica"
+      subtitle="Paciente internado"
+      updatedAt={lastUpdatedAt}
+      now={now}
+    >
+      {loadError && (
+        <p className="message message-error" role="alert">
+          {loadError}
+        </p>
+      )}
+      {loading && !profile && !loadError && (
+        <p aria-live="polite" className="page-status">
+          Cargando ficha clínica...
+        </p>
+      )}
+
+      {profile && (
+        <>
+          {profile.patient && (
+            <PatientSummary bed={bed} patient={profile.patient} />
+          )}
+
+          <section aria-labelledby="clinical-orders-title" className="clinical-section glass">
+            <div className="clinical-section__heading">
+              <h2 id="clinical-orders-title">Indicaciones</h2>
+              {canManage && (
+                <button
+                  className="primary-button"
+                  onClick={(event) => openDialog('order', null, event)}
+                  type="button"
+                >
+                  Nueva indicación
+                </button>
+              )}
+            </div>
+            {medicationOrders.length === 0 ? (
+              <p className="clinical-empty">Sin indicaciones</p>
+            ) : (
+              <div className="clinical-table-scroll" tabIndex="0">
+                <table className="clinical-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Fármaco</th>
+                      <th scope="col">Dosis</th>
+                      <th scope="col">Vía</th>
+                      <th scope="col">Frecuencia</th>
+                      <th scope="col">Inicio</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Creada por</th>
+                      {canManage && <th scope="col">Acciones</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {medicationOrders.map((order) => (
+                      <tr key={order.id}>
+                        <td>{order.drug ?? '—'}</td>
+                        <td>{order.dose ?? '—'}</td>
+                        <td>{order.route_label ?? getRouteLabel(order.route)}</td>
+                        <td>
+                          {order.frequency_hours === undefined
+                            ? '—'
+                            : `Cada ${order.frequency_hours} h`}
+                        </td>
+                        <td>{formatClinicalDate(order.start_at)}</td>
+                        <td>
+                          <span className={`status-pill ${order.status === 'activa'
+                            ? 'status-pill--active'
+                            : 'status-pill--inactive'}`}
+                          >
+                            {getOrderStatusLabel(order.status)}
+                          </span>
+                        </td>
+                        <td>
+                          {order.created_by_username
+                            ?? (order.created_by === undefined
+                              ? '—'
+                              : `Usuario #${order.created_by}`)}
+                        </td>
+                        {canManage && (
+                          <td>
+                            {order.status === 'activa' && (
+                              <button
+                                className="row-action row-action--danger"
+                                onClick={(event) => openDialog('suspend', order, event)}
+                                type="button"
+                              >
+                                Suspender
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="clinical-lab-title" className="clinical-section glass">
+            <div className="clinical-section__heading">
+              <h2 id="clinical-lab-title">Laboratorio</h2>
+              {canManage && (
+                <button
+                  className="primary-button"
+                  onClick={(event) => openDialog('lab', null, event)}
+                  type="button"
+                >
+                  Nueva solicitud
+                </button>
+              )}
+            </div>
+            {markSeenError && (
+              <p className="message message-error" role="alert">
+                {markSeenError}
+              </p>
+            )}
+            {unseenCount !== null && unseenCount > 0 && (
+              <p className="clinical-unseen-count" role="status">
+                {unseenCount} resultado{unseenCount === 1 ? '' : 's'} sin ver
+              </p>
+            )}
+            {labRequests.length === 0 ? (
+              <p className="clinical-empty">Sin solicitudes</p>
+            ) : (
+              <div className="clinical-table-scroll" tabIndex="0">
+                <table className="clinical-table clinical-table--lab">
+                  <thead>
+                    <tr>
+                      <th scope="col">Examen</th>
+                      <th scope="col">Prioridad</th>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Fecha</th>
+                      {canManage && <th scope="col">Acciones</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {labRequests.map((request) => (
+                      <tr key={request.id}>
+                        <td>{request.exam_label ?? getExamLabel(request.exam)}</td>
+                        <td>
+                          <span className={`status-pill ${request.priority === 'urgente'
+                            ? 'status-pill--urgent'
+                            : 'status-pill--active'}`}
+                          >
+                            {request.priority_label ?? getPriorityLabel(request.priority)}
+                          </span>
+                        </td>
+                        <td>{getLabStatusLabel(request.status)}</td>
+                        <td>{formatClinicalDate(request.created_at)}</td>
+                        {canManage && (
+                          <td>
+                            {request.status === 'pendiente' && (
+                              <button
+                                className="row-action row-action--danger"
+                                onClick={(event) => openDialog('cancel', request, event)}
+                                type="button"
+                              >
+                                Cancelar
+                              </button>
+                            )}
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {labRequests.some((request) => (
+              request.status === 'completada'
+              && typeof request.result_text === 'string'
+              && request.result_text.length > 0
+            ))
+              && (
+                <section aria-label="Resultados de laboratorio" className="clinical-results">
+                  <h3>Resultados</h3>
+                  {labRequests.filter((request) => (
+                    request.status === 'completada'
+                    && typeof request.result_text === 'string'
+                    && request.result_text.length > 0
+                  )).map((request) => (
+                      <article className="clinical-result glass" key={request.id}>
+                        <div className="clinical-result__heading">
+                          <h4>{request.exam_label ?? getExamLabel(request.exam)}</h4>
+                          {request.has_new_result === true && (
+                            <span className="status-pill status-pill--urgent">
+                              Resultado nuevo
+                            </span>
+                          )}
+                        </div>
+                        {request.result_text && (
+                          <p className="clinical-result__text">{request.result_text}</p>
+                        )}
+                        {request.resulted_at && (
+                          <p className="clinical-result__date">
+                            Cargado: {formatClinicalDate(request.resulted_at)}
+                          </p>
+                        )}
+                        {canMarkSeen && request.has_new_result === true && (
+                          <button
+                            className="secondary-button"
+                            disabled={busyRequestId === request.id}
+                            onClick={() => handleMarkSeen(request.id)}
+                            type="button"
+                          >
+                            {busyRequestId === request.id
+                              ? 'Actualizando...'
+                              : 'Marcar como visto'}
+                          </button>
+                        )}
+                      </article>
+                  ))}
+                </section>
+              )}
+          </section>
+        </>
+      )}
+
+      {dialog && canManage && (
+        <ClinicalActionDialog
+          entryId={profile?.patient?.id}
+          errorMessage={dialogError}
+          fieldErrors={fieldErrors}
+          onCancel={closeDialog}
+          onSubmit={submitDialog}
+          submitting={submitting}
+          type={dialog.type}
+        />
+      )}
+    </DashboardPage>
+  )
+}
+
+export default PatientClinicalPage
