@@ -931,6 +931,30 @@
   font-size: var(--font-size-caption);
 }
 
+.dose-action-summary {
+  padding: 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+  background: var(--surface-glass);
+}
+
+.dose-confirmation {
+  display: flex;
+  min-height: var(--size-touch-target);
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+}
+
+.waitlist-dialog__form .dose-confirmation input {
+  width: var(--size-touch-target);
+  height: var(--size-touch-target);
+  min-height: var(--size-touch-target);
+  flex: 0 0 var(--size-touch-target);
+  padding: 0;
+  accent-color: var(--focus-ring);
+}
+
 .checklist-overview,
 .checklist-toolbar {
   min-width: 0;
@@ -1054,7 +1078,21 @@
 }
 
 .nursing-checklist__table {
-  min-width: 980px;
+  min-width: 1180px;
+}
+
+.dose-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dose-row-actions .secondary-button {
+  min-width: 104px;
+}
+
+.nursing-administration-table {
+  min-width: 1040px;
 }
 
 .clinical-table-scroll {

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
   getClinicalApiMessage,
 } from '../clinical/clinicalApi.js'
+import ClinicalActionDialog from '../clinical/ClinicalActionDialog.jsx'
 import { getRouteLabel } from '../clinical/clinicalPresentation.js'
 import {
   DOSE_STATUS_PRESENTATION,
@@ -11,7 +13,10 @@ import {
   getDoseStatusPresentation,
   getMedicationShiftLabel,
 } from '../clinical/nursingPresentation.js'
-import { getMedicationChecklist } from './nursingApi.js'
+import {
+  getMedicationChecklist,
+  recordMedicationAdministration,
+} from './nursingApi.js'
 
 const REFRESH_INTERVAL_MS = 15_000
 const STATUS_FILTERS = [
@@ -35,7 +40,7 @@ function DoseStatusPill({ status }) {
   )
 }
 
-function DoseTable({ doses, emptyMessage }) {
+function DoseTable({ canRecord, doses, emptyMessage, onAction }) {
   if (doses.length === 0) {
     return <p className="clinical-empty">{emptyMessage}</p>
   }
@@ -57,6 +62,7 @@ function DoseTable({ doses, emptyMessage }) {
             <th scope="col">Dosis</th>
             <th scope="col">Vía</th>
             <th scope="col">Estado</th>
+            {canRecord && <th scope="col">Acciones</th>}
           </tr>
         </thead>
         <tbody>
@@ -69,6 +75,30 @@ function DoseTable({ doses, emptyMessage }) {
               <td>{dose.dose}</td>
               <td>{getRouteLabel(dose.route)}</td>
               <td><DoseStatusPill status={dose.status} /></td>
+              {canRecord && (
+                <td>
+                  {['pendiente', 'atrasada'].includes(dose.status) && (
+                    <div className="dose-row-actions">
+                      <button
+                        aria-label={`Administrar dosis de ${dose.full_name}`}
+                        className="secondary-button"
+                        onClick={(event) => onAction('administer', dose, event)}
+                        type="button"
+                      >
+                        Administrar
+                      </button>
+                      <button
+                        aria-label={`Omitir dosis de ${dose.full_name}`}
+                        className="secondary-button"
+                        onClick={(event) => onAction('omit', dose, event)}
+                        type="button"
+                      >
+                        Omitir
+                      </button>
+                    </div>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
@@ -89,10 +119,31 @@ function getFilteredEmptyMessage({ filter, section, total }) {
 }
 
 function MedicationChecklistPage() {
+  const { user } = useAuth()
+  const canRecord = user.role === 'enfermeria'
   const [checklist, setChecklist] = useState(null)
   const [statusFilter, setStatusFilter] = useState('todas')
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [refreshVersion, setRefreshVersion] = useState(0)
+  const [refreshSequence, setRefreshSequence] = useState(0)
+  const [dialog, setDialog] = useState(null)
+  const [submitting, setSubmitting] = useState(false)
+  const dialogTrigger = useRef(null)
+  const filterRef = useRef(null)
+  const actionInProgress = useRef(false)
+  const restoreFocusAfterRefresh = useRef(false)
+
+  const restoreDialogFocus = useCallback(() => {
+    const target = dialogTrigger.current?.isConnected
+      ? dialogTrigger.current
+      : filterRef.current
+    target?.focus()
+    if (target === filterRef.current) {
+      dialogTrigger.current = null
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -118,6 +169,7 @@ function MedicationChecklistPage() {
         requestInProgress = false
         if (active) {
           setLoading(false)
+          setRefreshSequence((sequence) => sequence + 1)
         }
       }
     }
@@ -132,7 +184,18 @@ function MedicationChecklistPage() {
       active = false
       window.clearInterval(intervalId)
     }
-  }, [])
+  }, [refreshVersion])
+
+  useEffect(() => {
+    if (!restoreFocusAfterRefresh.current) {
+      return
+    }
+
+    restoreFocusAfterRefresh.current = false
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(restoreDialogFocus)
+    })
+  }, [refreshSequence, restoreDialogFocus])
 
   const currentDoses = Array.isArray(checklist?.current_doses)
     ? checklist.current_doses.filter((dose) => dose.status !== 'vencida')
@@ -153,6 +216,49 @@ function MedicationChecklistPage() {
     ? `${formatChecklistTime(checklist.shift_start)} a ${formatChecklistTime(checklist.shift_end)}${shift === 'noche' ? ' (día siguiente)' : ''}`
     : ''
 
+  function openDialog(type, dose, event) {
+    dialogTrigger.current = event.currentTarget
+    setDialog({ type, dose })
+    setActionError('')
+  }
+
+  function closeDialog() {
+    if (submitting) {
+      return
+    }
+    setDialog(null)
+    window.requestAnimationFrame(restoreDialogFocus)
+  }
+
+  async function submitAdministration(payload) {
+    if (!dialog || actionInProgress.current) {
+      return
+    }
+
+    actionInProgress.current = true
+    setSubmitting(true)
+    setActionError('')
+
+    try {
+      await recordMedicationAdministration({
+        medication_order_id: dialog.dose.medication_order_id,
+        scheduled_for: dialog.dose.scheduled_for,
+        status: dialog.type === 'administer' ? 'administrada' : 'omitida',
+        omit_reason: dialog.type === 'omit' ? payload.omit_reason : '',
+      })
+    } catch (error) {
+      setActionError(
+        getClinicalApiMessage(error, 'No se pudo registrar la dosis.'),
+      )
+    } finally {
+      actionInProgress.current = false
+      setSubmitting(false)
+      setDialog(null)
+      restoreFocusAfterRefresh.current = true
+      setRefreshVersion((version) => version + 1)
+    }
+  }
+
   return (
     <DashboardPage
       subtitle="Consulta de dosis por turno"
@@ -161,6 +267,11 @@ function MedicationChecklistPage() {
       {errorMessage && (
         <p className="message message-error" role="alert">
           {errorMessage}
+        </p>
+      )}
+      {actionError && (
+        <p className="message message-error" role="alert">
+          {actionError}
         </p>
       )}
       {loading && checklist === null && !errorMessage && (
@@ -221,12 +332,14 @@ function MedicationChecklistPage() {
           >
             <h2 id="checklist-current-title">Dosis del turno</h2>
             <DoseTable
+              canRecord={canRecord}
               doses={visibleCurrentDoses}
               emptyMessage={getFilteredEmptyMessage({
                 filter: statusFilter,
                 section: 'este turno',
                 total: currentDoses.length,
               })}
+              onAction={openDialog}
             />
           </section>
 
@@ -238,15 +351,29 @@ function MedicationChecklistPage() {
               Atrasadas de turnos anteriores
             </h2>
             <DoseTable
+              canRecord={canRecord}
               doses={visibleOverdueDoses}
               emptyMessage={getFilteredEmptyMessage({
                 filter: statusFilter,
                 section: 'turnos anteriores',
                 total: overdueDoses.length,
               })}
+              onAction={openDialog}
             />
           </section>
         </>
+      )}
+
+      {dialog && (
+        <ClinicalActionDialog
+          dose={dialog.dose}
+          errorMessage=""
+          fieldErrors={{}}
+          onCancel={closeDialog}
+          onSubmit={submitAdministration}
+          submitting={submitting}
+          type={dialog.type}
+        />
       )}
     </DashboardPage>
   )

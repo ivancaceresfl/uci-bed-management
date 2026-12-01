@@ -46,6 +46,14 @@ export function getMedicationShiftLabel(shift) {
   return MEDICATION_SHIFT_LABELS[shift] ?? shift ?? '—'
 }
 
+export function getAdministrationStatusLabel(status) {
+  const labels = {
+    administrada: 'Administrada',
+    omitida: 'Omitida',
+  }
+  return labels[status] ?? status ?? '—'
+}
+
 export function formatChecklistTime(value) {
   if (value === undefined || value === null || value === '') {
     return '—'

@@ -1,14 +1,49 @@
 import { useRef, useState } from 'react'
 import useDialogKeyboardNavigation from '../beds/useDialogKeyboardNavigation.js'
-import { CLINICAL_ROUTES, LAB_EXAMS } from './clinicalPresentation.js'
 import {
+  CLINICAL_ROUTES,
+  getRouteLabel,
+  LAB_EXAMS,
+} from './clinicalPresentation.js'
+import {
+  formatChecklistDateTime,
   validateVitalSigns,
   VITAL_SIGN_FIELDS,
 } from './nursingPresentation.js'
 
+function DoseSummary({ dose }) {
+  const fields = [
+    ['full_name', 'Paciente'],
+    ['bed_code', 'Cama'],
+    ['drug', 'Fármaco'],
+    ['dose', 'Dosis'],
+    ['route', 'Vía'],
+  ]
+
+  return (
+    <dl className="clinical-patient-fields dose-action-summary">
+      {fields.map(([name, label]) => (
+        <div key={name}>
+          <dt>{label}</dt>
+          <dd>
+            {name === 'route'
+              ? getRouteLabel(dose[name])
+              : dose[name] ?? '—'}
+          </dd>
+        </div>
+      ))}
+      <div>
+        <dt>Hora programada (La Paz)</dt>
+        <dd>{formatChecklistDateTime(dose.scheduled_for)}</dd>
+      </div>
+    </dl>
+  )
+}
+
 function ClinicalActionDialog({
   type,
   entryId,
+  dose,
   submitting,
   errorMessage,
   fieldErrors,
@@ -26,6 +61,8 @@ function ClinicalActionDialog({
     notes: '',
     reason: '',
     result_text: '',
+    omit_reason: '',
+    confirm_administered: false,
     systolic: '',
     diastolic: '',
     heart_rate: '',
@@ -47,12 +84,17 @@ function ClinicalActionDialog({
     sample: 'Registrar toma de muestra',
     result: 'Cargar resultado',
     vitals: 'Registrar signos vitales',
+    administer: 'Administrar dosis',
+    omit: 'Omitir dosis',
   }
   const isReasonAction = type === 'suspend' || type === 'cancel'
   const reasonId = 'clinical-action-reason'
 
   function updateField(event) {
-    const { name, value } = event.target
+    const { name } = event.target
+    const value = event.target.type === 'checkbox'
+      ? event.target.checked
+      : event.target.value
     setForm((previous) => ({ ...previous, [name]: value }))
     setLocalFieldErrors((previous) => ({ ...previous, [name]: [] }))
     setLocalFormError('')
@@ -119,6 +161,22 @@ function ClinicalActionDialog({
             : form[field.name],
         ])),
       })
+    } else if (type === 'administer') {
+      if (!form.confirm_administered) {
+        return
+      }
+      onSubmit({})
+    } else if (type === 'omit') {
+      const reason = form.omit_reason.trim()
+      if (!reason) {
+        setLocalFieldErrors((previous) => ({
+          ...previous,
+          omit_reason: ['Indica el motivo de omisión.'],
+        }))
+        setLocalFormError('El motivo de omisión es obligatorio.')
+        return
+      }
+      onSubmit({ omit_reason: reason })
     } else {
       onSubmit({ reason: form.reason.trim() })
     }
@@ -141,6 +199,10 @@ function ClinicalActionDialog({
         )}
 
         <form className="bed-dialog__form waitlist-dialog__form" onSubmit={submit}>
+          {(type === 'administer' || type === 'omit') && (
+            <DoseSummary dose={dose} />
+          )}
+
           {type === 'order' && (
             <>
               <label htmlFor="clinical-drug">Fármaco</label>
@@ -367,6 +429,76 @@ function ClinicalActionDialog({
             </>
           )}
 
+          {type === 'administer' && (
+            <>
+              <label className="dose-confirmation" htmlFor="clinical-dose-confirm">
+                <input
+                  aria-describedby="clinical-dose-administer-warning"
+                  autoFocus
+                  checked={form.confirm_administered}
+                  disabled={submitting}
+                  id="clinical-dose-confirm"
+                  name="confirm_administered"
+                  onChange={updateField}
+                  required
+                  type="checkbox"
+                />
+                <span>Confirmo que esta dosis fue administrada</span>
+              </label>
+              <p
+                className="waitlist-dialog__warning"
+                id="clinical-dose-administer-warning"
+              >
+                La hora de administración se toma de la hora en que usted guarda este
+                registro. Si administró la dosis antes, quedará marcada según la hora de
+                registro.
+              </p>
+            </>
+          )}
+
+          {type === 'omit' && (
+            <>
+              <label htmlFor="clinical-dose-omit-reason">Motivo de omisión</label>
+              <textarea
+                aria-describedby={[
+                  'clinical-dose-omit-warning',
+                  'clinical-dose-omit-count',
+                  localFieldErrors.omit_reason?.length
+                    ? 'clinical-omit_reason-error'
+                    : null,
+                ].filter(Boolean).join(' ')}
+                aria-invalid={Boolean(localFieldErrors.omit_reason?.length)}
+                aria-required="true"
+                autoFocus
+                disabled={submitting}
+                id="clinical-dose-omit-reason"
+                maxLength={200}
+                name="omit_reason"
+                onChange={updateField}
+                rows={3}
+                value={form.omit_reason}
+              />
+              <span
+                className="waitlist-dialog__warning"
+                id="clinical-dose-omit-warning"
+              >
+                No incluya nombres ni documentos en el motivo
+              </span>
+              <span
+                className="waitlist-dialog__counter"
+                id="clinical-dose-omit-count"
+              >
+                {form.omit_reason.length}/200 caracteres
+              </span>
+              {renderFieldError('omit_reason')}
+              {localFormError && (
+                <p className="message message-error" role="alert">
+                  {localFormError}
+                </p>
+              )}
+            </>
+          )}
+
           {isReasonAction && (
             <>
               <label htmlFor={reasonId}>Motivo</label>
@@ -402,13 +534,22 @@ function ClinicalActionDialog({
             >
               Volver
             </button>
-            <button className="primary-button" disabled={submitting} type="submit">
+            <button
+              className="primary-button"
+              disabled={submitting
+                || (type === 'administer' && !form.confirm_administered)}
+              type="submit"
+            >
               {submitting
                 ? 'Guardando...'
                 : type === 'sample'
                   ? 'Confirmar toma'
                   : type === 'result'
                     ? 'Confirmar carga'
+                    : type === 'administer'
+                      ? 'Confirmar administración'
+                      : type === 'omit'
+                        ? 'Confirmar omisión'
                     : type === 'vitals'
                       ? 'Registrar signos vitales'
                     : 'Confirmar'}
