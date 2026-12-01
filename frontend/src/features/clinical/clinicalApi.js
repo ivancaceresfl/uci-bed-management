@@ -5,6 +5,16 @@ export async function getClinicalBed(bedId) {
   return data
 }
 
+export async function getNursingBed(bedId) {
+  const { data } = await api.get(`/api/nursing/beds/${bedId}/`)
+  return data
+}
+
+export async function createVitalSigns(vitalSigns) {
+  const { data } = await api.post('/api/nursing/vitals/', vitalSigns)
+  return data
+}
+
 export async function createMedicationOrder(order) {
   const { data } = await api.post('/api/clinical/orders/', order)
   return data
@@ -90,6 +100,13 @@ const CLINICAL_FIELDS = new Set([
   'notes',
   'reason',
   'result_text',
+  'entry_id',
+  'systolic',
+  'diastolic',
+  'heart_rate',
+  'respiratory_rate',
+  'oxygen_saturation',
+  'temperature_c',
 ])
 
 export function getClinicalValidationErrors(error) {

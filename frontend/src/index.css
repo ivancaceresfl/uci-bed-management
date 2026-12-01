@@ -60,6 +60,18 @@
   --error-background: rgb(248 113 113 / 12%);
   --error-border: rgb(248 113 113 / 45%);
   --error-text: #f87171;
+  --dose-pending: #e879f9;
+  --dose-pending-background: rgb(232 121 249 / 14%);
+  --dose-overdue: #bef264;
+  --dose-overdue-background: rgb(190 242 100 / 14%);
+  --dose-on-time: #7dd3fc;
+  --dose-on-time-background: rgb(125 211 252 / 14%);
+  --dose-late: #fdba74;
+  --dose-late-background: rgb(253 186 116 / 14%);
+  --dose-omitted: #d1d5db;
+  --dose-omitted-background: rgb(209 213 219 / 14%);
+  --dose-unknown: var(--text-tertiary);
+  --dose-unknown-background: var(--status-inactive-background);
 }
 
 * {

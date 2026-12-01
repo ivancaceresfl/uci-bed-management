@@ -858,6 +858,243 @@
   gap: 12px;
 }
 
+.nursing-vitals-block {
+  margin-top: 20px;
+}
+
+.nursing-vitals__subheading {
+  margin: 0 0 12px;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+}
+
+.nursing-vital-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.nursing-vital-value {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+  background: var(--surface-glass);
+}
+
+.nursing-vital-value dt {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.nursing-vital-value dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+}
+
+.nursing-vital-value dd span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+}
+
+.nursing-vitals__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+}
+
+.nursing-vitals__metadata p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nursing-vitals__table {
+  min-width: 1120px;
+}
+
+.nursing-vital-input {
+  display: grid;
+  gap: 6px;
+}
+
+.clinical-field-help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.dose-action-summary {
+  padding: 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+  background: var(--surface-glass);
+}
+
+.dose-confirmation {
+  display: flex;
+  min-height: var(--size-touch-target);
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+}
+
+.waitlist-dialog__form .dose-confirmation input {
+  width: var(--size-touch-target);
+  height: var(--size-touch-target);
+  min-height: var(--size-touch-target);
+  flex: 0 0 var(--size-touch-target);
+  padding: 0;
+  accent-color: var(--focus-ring);
+}
+
+.checklist-overview,
+.checklist-toolbar {
+  min-width: 0;
+  padding: 20px;
+}
+
+.checklist-overview__heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.checklist-overview__eyebrow {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.checklist-overview h2 {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+.checklist-overview__schedule {
+  margin: 8px 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-card-title);
+}
+
+.checklist-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.checklist-count {
+  display: flex;
+  min-width: 0;
+  min-height: var(--size-touch-target);
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+  background: var(--surface-glass);
+}
+
+.checklist-count > span {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.dose-status-pill {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 4px 10px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.dose-pill--pending {
+  background: var(--dose-pending-background);
+  color: var(--dose-pending);
+}
+
+.dose-pill--overdue {
+  background: var(--dose-overdue-background);
+  color: var(--dose-overdue);
+}
+
+.dose-pill--on-time {
+  background: var(--dose-on-time-background);
+  color: var(--dose-on-time);
+}
+
+.dose-pill--late {
+  background: var(--dose-late-background);
+  color: var(--dose-late);
+}
+
+.dose-pill--omitted {
+  background: var(--dose-omitted-background);
+  color: var(--dose-omitted);
+}
+
+.dose-pill--unknown {
+  background: var(--dose-unknown-background);
+  color: var(--dose-unknown);
+}
+
+.checklist-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.checklist-toolbar label {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.checklist-toolbar select {
+  min-width: min(100%, 240px);
+  min-height: var(--size-touch-target);
+  padding: 8px 12px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-input);
+  background: var(--input-background);
+  color: var(--text-primary);
+  color-scheme: dark;
+}
+
+.nursing-checklist__table {
+  min-width: 1180px;
+}
+
+.dose-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dose-row-actions .secondary-button {
+  min-width: 104px;
+}
+
+.nursing-administration-table {
+  min-width: 1040px;
+}
+
 .clinical-table-scroll {
   width: 100%;
   min-width: 0;

@@ -18,6 +18,12 @@ const WAITLIST_READ_ROLES = new Set([
   'enfermeria',
 ])
 
+const CHECKLIST_READ_ROLES = new Set([
+  'administrador',
+  'medico',
+  'enfermeria',
+])
+
 function NavigationIcon({ name }) {
   const iconProps = {
     'aria-hidden': true,
@@ -60,6 +66,13 @@ function NavigationIcon({ name }) {
         <svg {...iconProps}>
           <path d="M9 3h6m-5 0v7l-5.5 9.2A1.9 1.9 0 0 0 6.1 22h11.8a1.9 1.9 0 0 0 1.6-2.8L14 10V3" />
           <path d="M8 16h8m-6-3h4" />
+        </svg>
+      )
+    case 'checklist':
+      return (
+        <svg {...iconProps}>
+          <path d="M8 4h11v17H5V4h3Z" />
+          <path d="M9 4V2h6v2M8 10l1.5 1.5L12 9m2 2h3m-9 5 1.5 1.5L12 15m2 2h3" />
         </svg>
       )
     case 'manageBeds':
@@ -138,6 +151,19 @@ function BarraLateralIconos() {
           to="/lab"
         >
           <NavigationIcon name="laboratory" />
+        </NavLink>
+      )}
+      {CHECKLIST_READ_ROLES.has(user.role) && (
+        <NavLink
+          aria-label="Checklist"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Checklist"
+          to="/checklist"
+        >
+          <NavigationIcon name="checklist" />
         </NavLink>
       )}
       {user.role === 'administrador' && (

@@ -25,7 +25,8 @@ el administrador.
 | Consultar indicaciones médicas | X | X | X | | | |
 | Consultar resultados de laboratorio | X | X | | | | |
 | Consultar estado de solicitudes de pacientes activos | X | X | X | | | |
-| Signos vitales y checklist de medicación | | | X | | | |
+| Registrar signos vitales y administraciones | | | X | | | |
+| Consultar signos vitales, administraciones y checklist | X | X | X | | | |
 | Solicitar limpieza de cama | | | X | | | |
 | Bandeja, toma de muestras y carga de resultados | | | | X | | |
 | Marcar resultado como visto | | X | | | | |
@@ -78,6 +79,49 @@ que lo marca elimina el indicador `has_new_result` para todos los usuarios que c
 Los listados de resultados de administrador y médico indican `has_new_result`.
 Los eventos de laboratorio registran usuario, fecha y acción, pero nunca copian el texto del resultado
 ni las notas clínicas.
+
+## Enfermería: signos vitales y administración de medicamentos
+
+La app `nursing` registra signos vitales y administraciones para pacientes internados activos. Solo
+enfermería puede registrar; enfermería, médico y administrador pueden consultar. La autorización se
+decide por `role`, nunca por `is_staff` ni `is_superuser`. Se reutiliza la definición compartida de
+paciente activo de `waitlist`; una cama sin paciente activo responde `404` en la ficha de enfermería.
+
+Los signos vitales son registros inmutables sin texto libre. Sistólica: 50–260; diastólica: 30–160 y
+menor que la sistólica; frecuencia cardíaca: 20–250; frecuencia respiratoria: 4–80; saturación: 50–100;
+temperatura: 30,0–43,0 °C. Son rangos de plausibilidad, no umbrales clínicos. Se validan en el servicio
+y con restricciones `CHECK`; la hora la fija el servidor y el registro más reciente es el vigente.
+
+Las dosis se calculan, no se almacenan, como `start_at + k * frequency_hours`, con `k` entero no
+negativo. Una sola función `scheduled_doses(orden, inicio_ventana, fin_ventana)` obtiene el rango de
+dosis por división entera, sin iterar desde el inicio de la indicación. Checklist y validación de
+`scheduled_for` comparten esa función. Los instantes se comparan en UTC con precisión de segundos; el
+checklist devuelve exactamente `scheduled_for` para evitar diferencias al registrar.
+
+La administración es inmutable y única por indicación y `scheduled_for`. Solo se registra para una
+indicación activa y un paciente activo, entre 60 minutos antes y 24 horas después de la dosis. La
+omisión requiere `omit_reason` de hasta 200 caracteres; una administración tiene `omit_reason` vacío.
+La base de datos refuerza la unicidad y la correspondencia del motivo con el estado. Las acciones usan
+bloqueos y transacciones; un segundo registro concurrente de la misma dosis responde `400`, sin cambios
+parciales.
+
+Los estados de dosis son: `pendiente`, `atrasada`, `vencida`, `administrada a tiempo`,
+`administrada con retraso` y `omitida`. Sin registro, queda pendiente hasta 30 minutos después de la
+hora programada; luego atrasada hasta 24 horas; después vencida y ya no se registra. Una dosis registrada
+es a tiempo si se registra antes o hasta 30 minutos después, con retraso si excede esos 30 minutos, u
+omitida. La hora se fija en `recorded_at` al registrar y se presenta como hora de registro; por
+limitación del modelo, esa hora se toma como hora de administración.
+
+El checklist muestra el turno actual y un bloque de dosis atrasadas de turnos anteriores dentro de las
+24 horas. Los turnos usan `ZoneInfo("America/La_Paz")`: mañana 06:00–14:00, tarde 14:00–22:00 y noche
+22:00–06:00 (cruza la medianoche). La configuración global permanece `TIME_ZONE = "UTC"` y `USE_TZ =
+True`; la conversión local se realiza explícitamente. Las dosis vencidas no se muestran en el checklist,
+pero permanecen en el historial para reportes futuros.
+
+Una indicación suspendida deja de generar dosis desde la fecha de su evento `MedicationOrderLog` de
+suspensión. No se agregan columnas a `clinical`. Para las dosis programadas antes de suspender, el
+checklist muestra únicamente las que ya tienen registro; las administraciones existentes se conservan
+y aparecen en la ficha.
 
 ## Estados de la cama y transiciones permitidas
 Estados: `ocupada`, `en_limpieza`, `en_mantenimiento`, `disponible`, `reservada`.
