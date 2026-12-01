@@ -5,6 +5,7 @@ import { getBed } from '../beds/bedsApi.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
   cancelLabRequest,
+  createVitalSigns,
   createLabRequest,
   createMedicationOrder,
   getClinicalApiMessage,
@@ -14,6 +15,7 @@ import {
   suspendMedicationOrder,
 } from './clinicalApi.js'
 import ClinicalActionDialog from './ClinicalActionDialog.jsx'
+import NursingVitalSignsSection from './NursingVitalSignsSection.jsx'
 import {
   formatClinicalDate,
   getExamLabel,
@@ -24,6 +26,7 @@ import {
 } from './clinicalPresentation.js'
 
 const CLINICAL_MANAGE_ROLES = new Set(['administrador', 'medico'])
+const NURSING_RECORD_ROLES = new Set(['enfermeria'])
 const REFRESH_INTERVAL_MS = 15_000
 const PATIENT_FIELDS = [
   ['full_name', 'Nombre'],
@@ -73,6 +76,7 @@ function PatientClinicalPage() {
   const { user } = useAuth()
   const canManage = CLINICAL_MANAGE_ROLES.has(user.role)
   const canMarkSeen = user.role === 'medico'
+  const canRecordVitals = NURSING_RECORD_ROLES.has(user.role)
   const [profile, setProfile] = useState(null)
   const [bed, setBed] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -80,6 +84,7 @@ function PatientClinicalPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   const [refreshVersion, setRefreshVersion] = useState(0)
+  const [nursingRefreshVersion, setNursingRefreshVersion] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [dialogError, setDialogError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -178,17 +183,25 @@ function PatientClinicalPage() {
         await suspendMedicationOrder(dialog.item.id, payload.reason)
       } else if (dialog.type === 'cancel') {
         await cancelLabRequest(dialog.item.id, payload.reason)
+      } else if (dialog.type === 'vitals') {
+        await createVitalSigns(payload)
       }
       setDialog(null)
       restoreDialogFocus()
       refresh()
+      if (dialog.type === 'vitals') {
+        setNursingRefreshVersion((version) => version + 1)
+      }
     } catch (error) {
       const validation = getClinicalValidationErrors(error)
       setFieldErrors(validation.fieldErrors)
+      const hasFieldErrors = Object.keys(validation.fieldErrors).length > 0
       setDialogError(
         validation.formError
-        || (Object.keys(validation.fieldErrors).length
-          ? ''
+        || (dialog.type === 'vitals' && hasFieldErrors
+          ? 'No se pudieron guardar los signos vitales. Corrige los campos indicados.'
+          : hasFieldErrors
+            ? ''
           : getClinicalApiMessage(error, 'No se pudo completar la acción.')),
       )
     } finally {
@@ -252,12 +265,21 @@ function PatientClinicalPage() {
         </p>
       )}
 
+      {profile?.patient && <PatientSummary bed={bed} patient={profile.patient} />}
+
+      <NursingVitalSignsSection
+        bedId={bedId}
+        canRecord={canRecordVitals
+          && profile?.patient?.id !== undefined
+          && profile?.patient?.id !== null}
+        entryId={profile?.patient?.id}
+        key={bedId}
+        onRecord={(event) => openDialog('vitals', null, event)}
+        refreshVersion={nursingRefreshVersion}
+      />
+
       {profile && (
         <>
-          {profile.patient && (
-            <PatientSummary bed={bed} patient={profile.patient} />
-          )}
-
           <section aria-labelledby="clinical-orders-title" className="clinical-section glass">
             <div className="clinical-section__heading">
               <h2 id="clinical-orders-title">Indicaciones</h2>
@@ -456,7 +478,9 @@ function PatientClinicalPage() {
         </>
       )}
 
-      {dialog && canManage && (
+      {dialog && (
+        (canManage || (dialog.type === 'vitals' && canRecordVitals))
+      ) && (
         <ClinicalActionDialog
           entryId={profile?.patient?.id}
           errorMessage={dialogError}

@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react'
 import useDialogKeyboardNavigation from '../beds/useDialogKeyboardNavigation.js'
 import { CLINICAL_ROUTES, LAB_EXAMS } from './clinicalPresentation.js'
+import {
+  validateVitalSigns,
+  VITAL_SIGN_FIELDS,
+} from './nursingPresentation.js'
 
 function ClinicalActionDialog({
   type,
@@ -22,8 +26,16 @@ function ClinicalActionDialog({
     notes: '',
     reason: '',
     result_text: '',
+    systolic: '',
+    diastolic: '',
+    heart_rate: '',
+    respiratory_rate: '',
+    oxygen_saturation: '',
+    temperature_c: '',
   })
   const [resultError, setResultError] = useState('')
+  const [localFieldErrors, setLocalFieldErrors] = useState({})
+  const [localFormError, setLocalFormError] = useState('')
   const dialogRef = useRef(null)
   useDialogKeyboardNavigation(dialogRef, onCancel, submitting)
 
@@ -34,6 +46,7 @@ function ClinicalActionDialog({
     cancel: 'Cancelar solicitud',
     sample: 'Registrar toma de muestra',
     result: 'Cargar resultado',
+    vitals: 'Registrar signos vitales',
   }
   const isReasonAction = type === 'suspend' || type === 'cancel'
   const reasonId = 'clinical-action-reason'
@@ -41,10 +54,15 @@ function ClinicalActionDialog({
   function updateField(event) {
     const { name, value } = event.target
     setForm((previous) => ({ ...previous, [name]: value }))
+    setLocalFieldErrors((previous) => ({ ...previous, [name]: [] }))
+    setLocalFormError('')
   }
 
   function renderFieldError(field) {
-    const errors = fieldErrors[field]
+    const errors = [
+      ...(fieldErrors[field] ?? []),
+      ...(localFieldErrors[field] ?? []),
+    ]
     if (!errors?.length) {
       return null
     }
@@ -83,6 +101,24 @@ function ClinicalActionDialog({
       }
       setResultError('')
       onSubmit({ result_text: resultText })
+    } else if (type === 'vitals') {
+      const validationErrors = validateVitalSigns(form)
+      setLocalFieldErrors(validationErrors)
+      if (Object.keys(validationErrors).length > 0) {
+        setLocalFormError('Revisa los campos indicados antes de guardar.')
+        return
+      }
+
+      setLocalFormError('')
+      onSubmit({
+        entry_id: entryId,
+        ...Object.fromEntries(VITAL_SIGN_FIELDS.map((field) => [
+          field.name,
+          field.decimalPlaces === 0
+            ? Number(form[field.name])
+            : form[field.name],
+        ])),
+      })
     } else {
       onSubmit({ reason: form.reason.trim() })
     }
@@ -284,6 +320,53 @@ function ClinicalActionDialog({
             </>
           )}
 
+          {type === 'vitals' && (
+            <>
+              <p className="clinical-field-help">
+                Los registros no se pueden editar; un error se corrige con un registro nuevo.
+              </p>
+              {localFormError && (
+                <p className="message message-error" role="alert">
+                  {localFormError}
+                </p>
+              )}
+              {VITAL_SIGN_FIELDS.map((field, index) => {
+                const errorId = `clinical-${field.name}-error`
+                const helpId = `clinical-${field.name}-help`
+                const hasError = Boolean(
+                  fieldErrors[field.name]?.length
+                  || localFieldErrors[field.name]?.length,
+                )
+                return (
+                  <div className="nursing-vital-input" key={field.name}>
+                    <label htmlFor={`clinical-${field.name}`}>
+                      {field.label} ({field.unit})
+                    </label>
+                    <input
+                      aria-describedby={`${helpId}${hasError ? ` ${errorId}` : ''}`}
+                      aria-invalid={hasError}
+                      autoFocus={index === 0}
+                      disabled={submitting}
+                      id={`clinical-${field.name}`}
+                      max={field.max}
+                      min={field.min}
+                      name={field.name}
+                      onChange={updateField}
+                      required
+                      step={field.step}
+                      type="number"
+                      value={form[field.name]}
+                    />
+                    <span className="clinical-field-help" id={helpId}>
+                      Rango de plausibilidad: {field.min}–{field.max} {field.unit}.
+                    </span>
+                    {renderFieldError(field.name)}
+                  </div>
+                )
+              })}
+            </>
+          )}
+
           {isReasonAction && (
             <>
               <label htmlFor={reasonId}>Motivo</label>
@@ -326,6 +409,8 @@ function ClinicalActionDialog({
                   ? 'Confirmar toma'
                   : type === 'result'
                     ? 'Confirmar carga'
+                    : type === 'vitals'
+                      ? 'Registrar signos vitales'
                     : 'Confirmar'}
             </button>
           </div>

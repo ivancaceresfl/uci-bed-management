@@ -858,6 +858,79 @@
   gap: 12px;
 }
 
+.nursing-vitals-block {
+  margin-top: 20px;
+}
+
+.nursing-vitals__subheading {
+  margin: 0 0 12px;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+}
+
+.nursing-vital-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.nursing-vital-value {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-input);
+  background: var(--surface-glass);
+}
+
+.nursing-vital-value dt {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.nursing-vital-value dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+}
+
+.nursing-vital-value dd span {
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
+}
+
+.nursing-vitals__metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 12px;
+  color: var(--text-secondary);
+}
+
+.nursing-vitals__metadata p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nursing-vitals__table {
+  min-width: 1120px;
+}
+
+.nursing-vital-input {
+  display: grid;
+  gap: 6px;
+}
+
+.clinical-field-help {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-size-caption);
+}
+
 .clinical-table-scroll {
   width: 100%;
   min-width: 0;
