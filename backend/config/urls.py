@@ -7,4 +7,5 @@ urlpatterns = [
     path('api/waitlist/', include('apps.waitlist.urls')),
     path('api/clinical/', include('apps.clinical.urls')),
     path('api/lab/', include('apps.lab.urls')),
+    path('api/nursing/', include('apps.nursing.urls')),
 ]

@@ -34,6 +34,13 @@ def admin_user(user_factory):
 
 
 @pytest.fixture
+def nurse_user(user_factory):
+    from apps.accounts.choices import UserRole
+
+    return user_factory(UserRole.ENFERMERIA, username="clinical-nurse")
+
+
+@pytest.fixture
 def bed_factory(db):
     def create_bed(**fields):
         defaults = {

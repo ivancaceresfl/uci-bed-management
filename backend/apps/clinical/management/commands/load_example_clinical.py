@@ -11,6 +11,11 @@ from apps.clinical.services import create_medication_order
 from apps.lab.choices import LabExam, LabPriority
 from apps.lab.models import LabRequest
 from apps.lab.services import create_lab_request
+from apps.nursing.models import VitalSigns
+from apps.nursing.services import (
+    current_shift_window,
+    record_vital_signs,
+)
 from apps.waitlist.choices import Severity, WaitlistStatus
 from apps.waitlist.models import WaitlistEntry
 from apps.waitlist.services import (
@@ -73,6 +78,12 @@ EXAMPLE_REQUESTS = (
 class Command(BaseCommand):
     help = "Carga datos clínicos ficticios de forma idempotente."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--nurse",
+            help="Usuario (username) activo de enfermería para los signos vitales.",
+        )
+
     def handle(self, *args, **options):
         actor = User.objects.filter(
             role=UserRole.ADMINISTRADOR,
@@ -81,6 +92,19 @@ class Command(BaseCommand):
         if actor is None:
             raise CommandError(
                 "Se necesita un usuario administrador activo para cargar los ejemplos."
+            )
+        nurse_query = User.objects.filter(
+            role=UserRole.ENFERMERIA,
+            is_active=True,
+        )
+        nurse_username = options.get("nurse")
+        if nurse_username:
+            nurse_query = nurse_query.filter(username=nurse_username)
+        nurse = nurse_query.order_by("username", "pk").first()
+        if nurse is None:
+            raise CommandError(
+                "Se necesita un usuario activo de enfermería; cree uno o indique "
+                "un usuario válido con --nurse."
             )
 
         with transaction.atomic():
@@ -123,14 +147,25 @@ class Command(BaseCommand):
 
             created_orders = 0
             created_requests = 0
+            created_vitals = 0
+            _, shift_start, _ = current_shift_window()
             for entry in active_entries[:3]:
-                created_orders += self._ensure_orders(actor=actor, entry=entry)
+                created_orders += self._ensure_orders(
+                    actor=actor,
+                    entry=entry,
+                    start_at=shift_start,
+                )
                 created_requests += self._ensure_requests(actor=actor, entry=entry)
+                created_vitals += self._ensure_vital_signs(
+                    actor=nurse,
+                    entry=entry,
+                )
 
         self.stdout.write(
             self.style.SUCCESS(
                 "Pacientes activos: 3; indicaciones nuevas: "
-                f"{created_orders}; solicitudes nuevas: {created_requests}."
+                f"{created_orders}; solicitudes nuevas: {created_requests}; "
+                f"signos vitales nuevos: {created_vitals}."
             )
         )
 
@@ -146,7 +181,7 @@ class Command(BaseCommand):
             candidate += 1
 
     @staticmethod
-    def _ensure_orders(*, actor, entry):
+    def _ensure_orders(*, actor, entry, start_at):
         created = 0
         for data in EXAMPLE_ORDERS:
             key = drug_key(data["drug"])
@@ -159,11 +194,41 @@ class Command(BaseCommand):
             create_medication_order(
                 actor=actor,
                 entry_id=entry.pk,
-                start_at=entry.assigned_at,
+                start_at=start_at,
                 **data,
             )
             created += 1
         return created
+
+    @staticmethod
+    def _ensure_vital_signs(*, actor, entry):
+        if VitalSigns.objects.filter(entry=entry).exists():
+            return 0
+        examples = (
+            {
+                "systolic": 118,
+                "diastolic": 76,
+                "heart_rate": 78,
+                "respiratory_rate": 16,
+                "oxygen_saturation": 97,
+                "temperature_c": 36.8,
+            },
+            {
+                "systolic": 120,
+                "diastolic": 80,
+                "heart_rate": 80,
+                "respiratory_rate": 18,
+                "oxygen_saturation": 96,
+                "temperature_c": 37.0,
+            },
+        )
+        for data in examples:
+            record_vital_signs(
+                actor=actor,
+                entry_id=entry.pk,
+                data=data,
+            )
+        return len(examples)
 
     @staticmethod
     def _ensure_requests(*, actor, entry):

@@ -36,11 +36,18 @@ cubre HU-13 y HU-14.
 - [ ] S3-16 Verificar roles, carga, error, vacío, accesibilidad y actualización sin WebSockets.
 
 ### Entrega 3B
-- [ ] S3-17 Definir el modelo, campos, validaciones y permisos de signos vitales (HU-13).
-- [ ] S3-18 Implementar registro y consulta de signos vitales con trazabilidad.
-- [ ] S3-19 Definir e implementar administración de medicamentos asociada a una indicación (HU-14).
-- [ ] S3-20 Añadir formularios y vistas de enfermería para signos vitales y administración.
-- [ ] S3-21 Cubrir validaciones, permisos, historial y flujos completos con pruebas.
+- [ ] S3-17 Crear `apps/nursing` y los modelos inmutables de signos vitales y administración.
+- [ ] S3-18 Añadir restricciones de base de datos, validaciones de servicio y permisos por rol.
+- [ ] S3-19 Implementar consulta de vitales e historial para ficha, con serializer por rol.
+- [ ] S3-20 Implementar cálculo de dosis y checklist de turno con `America/La_Paz`.
+- [ ] S3-21 Implementar administración/omisión transaccional, concurrencia e idempotencia por dosis.
+- [ ] S3-22 Registrar la app, rutas y migración inicial de `nursing`.
+- [ ] S3-23 Extender `load_example_clinical` con vitales idempotentes solo para pacientes `EJ-`.
+- [ ] S3-24 Cubrir permisos, límites/modelo/SQL, ventanas, turnos, rollback, concurrencia y comando.
+- [ ] S3-25 Integrar sección de signos vitales e historial en la ficha; captura solo para enfermería.
+- [ ] S3-26 Crear la vista protegida del checklist con el turno actual y dosis atrasadas.
+- [ ] S3-27 Añadir administración y omisión desde ficha o checklist, con validación y estados de envío.
+- [ ] S3-28 Verificar permisos visuales, carga/error/vacío, accesibilidad y ancho tablet.
 
 ## Criterios de aceptación — Entrega 3A
 - Los registros clínicos nuevos requieren paciente internado activo; en caso contrario, el backend
@@ -71,10 +78,26 @@ cubre HU-13 y HU-14.
 - La interfaz respeta permisos y estados de carga/error; no utiliza WebSockets en este sprint.
 
 ## Criterios de aceptación — Entrega 3B
-- Enfermería registra signos vitales asociados a pacientes activos con validación y trazabilidad.
-- Enfermería registra administración de medicamentos asociada a una indicación válida.
-- Se rechazan registros inválidos y accesos de roles no autorizados.
-- Las pantallas se integran en la ficha del paciente y cuentan con pruebas funcionales.
+- Solo enfermería registra; enfermería, médico y administrador consultan. Los permisos dependen de
+  `role`, no de `is_staff` ni de `is_superuser`.
+- Los signos vitales cumplen límites y coherencia en servicio y base de datos; la fecha/hora la fija
+  el servidor y los registros son inmutables.
+- Una administración solo corresponde a una dosis calculada de una indicación activa y paciente
+  activo. La dosis se calcula desde `start_at + k * frequency_hours`, con `k >= 0`.
+- Cada dosis tiene una única administración por indicación y `scheduled_for`. Un intento simultáneo
+  duplicado responde `400` y no deja cambios parciales.
+- El checklist muestra el turno actual en `America/La_Paz` y las dosis atrasadas de turnos anteriores
+  dentro de las 24 horas; no muestra vencidas.
+- La hora límite para registrar es desde 60 minutos antes hasta 24 horas después de `scheduled_for`.
+  La hora de registro se usa como hora de administración.
+- Estados de dosis: pendiente, atrasada, vencida, administrada a tiempo, administrada con retraso y
+  omitida. Dosis no registradas: pendiente hasta 30 minutos después; atrasada hasta 24 horas;
+  vencida después de ese límite.
+- Al suspender una indicación, deja de generar dosis desde la fecha del evento de suspensión. Para
+  dosis previas a la suspensión, el checklist solo muestra las ya registradas; se conservan en ficha.
+- El comando de ejemplo es idempotente, usa solo pacientes con prefijo `EJ-` y crea dos registros de
+  signos vitales por paciente `EJ-` que aún no tenga ninguno; no crea administraciones.
+- Las pantallas se integran en la ficha y el checklist, con pruebas funcionales y accesibles.
 
 ## Fuera de alcance
 Diagnóstico, notas de evolución, alta formal y notificaciones por WebSockets.
