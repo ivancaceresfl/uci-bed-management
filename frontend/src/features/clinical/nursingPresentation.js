@@ -1,3 +1,90 @@
+export const NURSING_TIME_ZONE = 'America/La_Paz'
+
+export const DOSE_STATUS_PRESENTATION = [
+  {
+    value: 'pendiente',
+    label: 'Pendiente',
+    className: 'dose-pill--pending',
+  },
+  {
+    value: 'atrasada',
+    label: 'Atrasada',
+    className: 'dose-pill--overdue',
+  },
+  {
+    value: 'administrada_a_tiempo',
+    label: 'Administrada a tiempo',
+    className: 'dose-pill--on-time',
+  },
+  {
+    value: 'administrada_con_retraso',
+    label: 'Administrada con retraso',
+    className: 'dose-pill--late',
+  },
+  {
+    value: 'omitida',
+    label: 'Omitida',
+    className: 'dose-pill--omitted',
+  },
+]
+
+const MEDICATION_SHIFT_LABELS = {
+  manana: 'Mañana',
+  tarde: 'Tarde',
+  noche: 'Noche',
+}
+
+export function getDoseStatusPresentation(status) {
+  return DOSE_STATUS_PRESENTATION.find((item) => item.value === status) ?? {
+    value: status,
+    label: status ?? '—',
+    className: 'dose-pill--unknown',
+  }
+}
+
+export function getMedicationShiftLabel(shift) {
+  return MEDICATION_SHIFT_LABELS[shift] ?? shift ?? '—'
+}
+
+export function formatChecklistTime(value) {
+  if (value === undefined || value === null || value === '') {
+    return '—'
+  }
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat('es-BO', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: NURSING_TIME_ZONE,
+  }).format(date)
+}
+
+export function formatChecklistDateTime(value) {
+  if (value === undefined || value === null || value === '') {
+    return '—'
+  }
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat('es-BO', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: NURSING_TIME_ZONE,
+  }).format(date)
+}
+
 export const VITAL_SIGN_FIELDS = [
   {
     name: 'systolic',
@@ -117,6 +204,6 @@ export function formatVitalDate(value) {
   return new Intl.DateTimeFormat('es-BO', {
     dateStyle: 'medium',
     timeStyle: 'short',
-    timeZone: 'America/La_Paz',
+    timeZone: NURSING_TIME_ZONE,
   }).format(date)
 }

@@ -34,6 +34,21 @@ function HomePage() {
         </Link>
       </section>
 
+      {['administrador', 'medico', 'enfermeria'].includes(user.role) && (
+        <section
+          aria-labelledby="checklist-title"
+          className="home-card module-card glass"
+        >
+          <div>
+            <h2 id="checklist-title">Checklist de medicación</h2>
+            <p>Consulta las dosis del turno actual y las atrasadas recientes.</p>
+          </div>
+          <Link className="secondary-button button-link" to="/checklist">
+            Abrir checklist
+          </Link>
+        </section>
+      )}
+
       {user.role === 'laboratorio' && (
         <section className="home-card module-card glass" aria-labelledby="laboratory-title">
           <div>
