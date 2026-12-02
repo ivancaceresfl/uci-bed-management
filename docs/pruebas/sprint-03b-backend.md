@@ -1,22 +1,15 @@
 # Evidencia de pruebas — Sprint 3B backend
 
 Alcance: `apps/nursing` y la extensión de `load_example_clinical` para HU-13 y HU-14.
-La cobertura previa sigue documentada abajo; se añadieron pruebas de regresión para los dos
-hallazgos de seguridad, todavía pendientes de ejecución con la migración `nursing.0002`.
+La salida del checklist incluye `bed_id` junto con `bed_code`; la asignación de cama se toma del
+paciente activo ya cargado y no añade consultas por fila.
 
 ## Ejecución
 
-- Comando: `python -m pytest -v` con el Python de `.venv`.
-- Resultado final: **590 passed, 0 failed** en **30,50 s** (32,65 s de tiempo total medido).
-- Primera ejecución: 542 pasaron y falló `test_checklist_uses_bounded_number_of_queries_and_hides_personal_fields`.
-  La prueba fijaba `now` en noviembre, pero la hora de registro se generaba con la hora real; al
-  ejecutarse el 1 de diciembre el registro aparecía retrasado. Se hizo determinista usando el mismo
-  instante actual para el registro y la consulta; no era un fallo de producción.
-- Las pruebas añadidas para endurecer el CHECK y el rechazo de fechas ingenuas están pendientes de
-  ejecución hasta que se autorice generar y aplicar `nursing.0002`; la suite indicada arriba es la
-  última ejecución completa anterior a estos cambios.
-- Validación aislada sin base de datos: compilación de los archivos Python modificados y
-  `test_nursing_time_functions_reject_naive_datetimes_and_accept_aware_values`: **1 passed**.
+- Comando: `python -m pytest -v` con `.venv\Scripts\python.exe`.
+- Resultado: **600 passed, 0 failed** en **33,13 s** (36,04 s de tiempo total medido).
+- La prueba de consultas del checklist sigue verificando cuatro consultas; las pruebas cubren
+  `bed_id` tanto en dosis actuales como atrasadas y comprueban que corresponde a `bed_code`.
 
 ## Matriz de criterios de aceptación
 
@@ -24,11 +17,11 @@ hallazgos de seguridad, todavía pendientes de ejecución con la migración `nur
 |---|---|---|
 | Solo enfermería registra vitales y administraciones; administrador, médico y enfermería consultan; autorización basada en `role`, no en banderas de staff. | `test_vital_creation_role_matrix_uses_role_not_staff_flags`; `test_administration_creation_role_matrix_uses_role_not_staff_flags`; `test_nursing_read_role_matrix_uses_role_not_staff_flags` (cada una parametrizada con los seis roles y `is_staff=True`, `is_superuser=True`). | cubierto |
 | Signos vitales dentro de rangos, diastólica menor que sistólica, validación en modelo/servicio y CHECK SQL; actor y hora de registro fijados por servidor; recursos no editables. | `test_vital_signs_model_enforces_plausibility_ranges`; `test_vital_signs_model_accepts_each_inclusive_boundary`; `test_vital_signs_database_checks_enforce_ranges_and_pressure_relation`; `test_vital_signs_database_checks_accept_inclusive_boundaries`; `test_vital_creation_role_matrix_uses_role_not_staff_flags`; `test_nursing_records_have_no_update_or_delete_api`. | cubierto |
-| Motivo omitido no vacío tras recortar, incluso frente a escrituras que evaden `Model.clean()`; API rechaza motivo en blanco. | `test_database_rejects_whitespace_only_omission_reasons`; `test_database_accepts_non_whitespace_omission_reason`; `test_administration_api_rejects_blank_omission_reason`. | parcial: pendiente de ejecutar tras `nursing.0002` |
-| Las funciones de tiempo rechazan fechas ingenuas explícitamente y mantienen los resultados para fechas conscientes de zona. | `test_nursing_time_functions_reject_naive_datetimes_and_accept_aware_values`; `test_administration_api_rejects_naive_scheduled_for`. | parcial: el test aislado pasó; la API está pendiente |
+| Motivo omitido no vacío tras recortar, incluso frente a escrituras que evaden `Model.clean()`; API rechaza motivo en blanco. | `test_database_rejects_whitespace_only_omission_reasons`; `test_database_accepts_non_whitespace_omission_reason`; `test_administration_api_rejects_blank_omission_reason`. | cubierto |
+| Las funciones de tiempo rechazan fechas ingenuas explícitamente y mantienen los resultados para fechas conscientes de zona. | `test_nursing_time_functions_reject_naive_datetimes_and_accept_aware_values`; `test_administration_api_rejects_naive_scheduled_for`. | cubierto |
 | La dosis corresponde a `start_at + k * frecuencia`, con `k >= 0`; hora validada en UTC a segundos y horas no alineadas rechazadas. | `test_scheduled_doses_uses_integer_window_bounds_without_scanning_from_start`; `test_scheduled_for_truncates_microseconds_but_rejects_unaligned_time`; `test_medication_administration_validates_schedule_active_order_and_patient`; `test_recording_vitals_and_administration_rejects_patient_who_is_no_longer_active`. | cubierto |
 | Una administración por `(indicación, scheduled_for)`; duplicado secuencial y concurrente devuelve error sin filas parciales. | `test_medication_administration_database_checks_reason_and_unique_dose`; `test_administration_api_rejects_duplicate_and_invalid_scheduled_time`; `test_simultaneous_duplicate_administration_requests_return_400_without_partial_data`; `test_simultaneous_duplicate_administration_returns_validation_error_without_partial_data`. | cubierto |
-| Checklist del turno local actual y atrasadas dentro de 24 horas; dosis vencidas fuera del resultado; sin N+1, documento ni motivo de ingreso. | `test_checklist_uses_bounded_number_of_queries_and_hides_personal_fields`; `test_checklist_shows_overdue_from_previous_shift_and_not_expired`; `test_checklist_response_omits_personal_document_and_reason`. | cubierto |
+| Checklist del turno local actual y atrasadas dentro de 24 horas; dosis vencidas fuera del resultado; `bed_id` coincide con `bed_code`; sin N+1, documento ni motivo de ingreso. | `test_checklist_uses_bounded_number_of_queries_and_hides_personal_fields`; `test_checklist_shows_overdue_from_previous_shift_and_not_expired`; `test_checklist_response_omits_personal_document_and_reason`. | cubierto |
 | Ventana de registro inclusiva: 60 minutos antes a 24 horas después; el registro del servidor determina puntualidad/retraso. | `test_medication_administration_registration_window_boundaries`; `test_dose_status_values_cover_all_defined_states`. | cubierto |
 | Estados de dosis pendiente, atrasada, vencida, administrada a tiempo, administrada con retraso y omitida. | `test_dose_status_values_cover_all_defined_states`. | cubierto |
 | Una indicación suspendida no admite nuevas dosis; el checklist conserva solo administraciones previas a la suspensión y estas permanecen visibles en la ficha. | `test_suspended_order_only_shows_registered_doses_scheduled_before_suspension`; `test_suspended_order_administrations_remain_visible_in_bed_history`; `test_medication_administration_validates_schedule_active_order_and_patient`. | cubierto |
@@ -81,7 +74,7 @@ hallazgos de seguridad, todavía pendientes de ejecución con la migración `nur
 | 3B-40 | HU-14 | Turno de noche empieza a las 22:00 local | 02:00 UTC | Noche, 02:00–10:00 UTC | Límites y turno correctos | aprobado |
 | 3B-41 | HU-14 | Calcular turno nocturno cruzando medianoche | Hora local dentro del turno de noche | Inicio local 22:00 y fin local 06:00 del día siguiente | Zona `America/La_Paz` disponible; cruce correcto | aprobado |
 | 3B-42 | HU-14 | Excluir dosis vencidas del checklist | Dosis programada hace más de 24 horas | No aparece en atrasadas ni en turno actual | Dosis vencida ausente; la dosis de 24 h sigue clasificada atrasada | aprobado |
-| 3B-43 | HU-14 | Limitar consultas y campos del checklist | Checklist con indicación y administración | Cuatro consultas, sin documento ni motivo | Cuatro consultas; campos personales ausentes | aprobado |
+| 3B-43 | HU-14 | Limitar consultas y campos del checklist | Checklist con indicación y administración | Cuatro consultas; `bed_id` y `bed_code` coinciden; sin documento ni motivo | Cuatro consultas; `bed_id` corresponde a la cama del código; campos personales ausentes | aprobado |
 | 3B-44 | HU-14 | Suspender indicación con dosis previa registrada | Dosis anterior registrada y próxima dosis posterior al evento | Conservar la anterior, mostrarla en checklist/ficha y rechazar la nueva | Registro conservado y visible; nueva dosis rechazada | aprobado |
 | 3B-45 | HU-13/HU-14 | Rechazar paciente que deja de estar activo | Cama deja de estar ocupada mientras se intenta registrar | 400 en ambos registros; sin registro nuevo; ficha 404 | Ambos POST responden 400 sin crear filas; ficha devuelve 404 | aprobado |
 | 3B-46 | HU-13/HU-14 | Impedir edición y borrado por API | PUT, PATCH y DELETE en recursos de vitales y administraciones | 405 en todos los métodos | 405 en los seis intentos | aprobado |
@@ -93,14 +86,15 @@ hallazgos de seguridad, todavía pendientes de ejecución con la migración `nur
 | 3B-52 | HU-13 | Exigir usuario activo de enfermería para el comando | Sin ningún usuario activo con rol enfermería | Error claro antes de crear datos | `CommandError` informativo; cero datos parciales | aprobado |
 | 3B-53 | HU-13/HU-14 | Prevalidar camas de ejemplo | Menos camas disponibles que pacientes nuevos requeridos | Error claro y operación sin datos parciales | Mensaje indica `load_example_beds`; no hubo escrituras | aprobado |
 | 3B-54 | HU-14 | Rechazar dosis anterior al inicio | `scheduled_for = start_at - frecuencia` (`k = -1`) | 400; solo se admiten `k >= 0` | Servicio rechazó la dosis alineada anterior al inicio | aprobado |
-| 3B-55 | HU-14 | Rechazar motivo omitido de espacios en base de datos | `omit_reason = "   "` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | Pendiente: requiere aplicar `nursing.0002` | pendiente |
-| 3B-56 | HU-14 | Rechazar motivo omitido de tabulaciones en base de datos | `omit_reason = "\t"` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | Pendiente: requiere aplicar `nursing.0002` | pendiente |
-| 3B-57 | HU-14 | Rechazar motivo omitido de saltos de línea en base de datos | `omit_reason = "\n"` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | Pendiente: requiere aplicar `nursing.0002` | pendiente |
-| 3B-58 | HU-14 | Aceptar motivo omitido con texto en base de datos | `omit_reason = "Motivo ficticio"` y estado omitida, insertado sin `Model.clean()` | CHECK acepta la fila | Pendiente: requiere aplicar `nursing.0002` | pendiente |
-| 3B-59 | HU-14 | Rechazar motivo omitido vacío por API | `omit_reason = ""` | HTTP 400; sin administración | Pendiente de ejecución | pendiente |
-| 3B-60 | HU-14 | Rechazar motivo omitido solo con espacios por API | `omit_reason = "   "` | HTTP 400; sin administración | Pendiente de ejecución | pendiente |
-| 3B-61 | HU-14 | Rechazar motivo omitido solo con tabulación por API | `omit_reason = "\t"` | HTTP 400; sin administración | Pendiente de ejecución | pendiente |
-| 3B-62 | HU-14 | Rechazar motivo omitido solo con salto de línea por API | `omit_reason = "\n"` | HTTP 400; sin administración | Pendiente de ejecución | pendiente |
-| 3B-63 | HU-14 | Rechazar `scheduled_for` ingenuo por API | Fecha sin offset ni zona | HTTP 400; sin administración | Pendiente de ejecución | pendiente |
-| 3B-64 | HU-14 | Rechazar datetime ingenuo en funciones de Nursing | `utc_seconds`, `current_shift_window`, `classify_dose`, `scheduled_doses` y checklist | `ValueError` explícito | Prueba aislada: `ValueError` en todos los helpers | aprobado |
-| 3B-65 | HU-14 | Conservar el cálculo de turno con datetime consciente | Fecha consciente UTC en el límite de mañana | Turno mañana, inicio 10:00 y fin 18:00 UTC | Prueba aislada: turno mañana, 10:00–18:00 UTC | aprobado |
+| 3B-55 | HU-14 | Rechazar motivo omitido de espacios en base de datos | `omit_reason = "   "` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | El CHECK rechazó la fila | aprobado |
+| 3B-56 | HU-14 | Rechazar motivo omitido de tabulaciones en base de datos | `omit_reason = "\t"` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | El CHECK rechazó la fila | aprobado |
+| 3B-57 | HU-14 | Rechazar motivo omitido de saltos de línea en base de datos | `omit_reason = "\n"` y estado omitida, insertado sin `Model.clean()` | CHECK rechaza la fila | El CHECK rechazó la fila | aprobado |
+| 3B-58 | HU-14 | Aceptar motivo omitido con texto en base de datos | `omit_reason = "Motivo ficticio"` y estado omitida, insertado sin `Model.clean()` | CHECK acepta la fila | El CHECK aceptó la fila | aprobado |
+| 3B-59 | HU-14 | Rechazar motivo omitido vacío por API | `omit_reason = ""` | HTTP 400; sin administración | HTTP 400; sin administración | aprobado |
+| 3B-60 | HU-14 | Rechazar motivo omitido solo con espacios por API | `omit_reason = "   "` | HTTP 400; sin administración | HTTP 400; sin administración | aprobado |
+| 3B-61 | HU-14 | Rechazar motivo omitido solo con tabulación por API | `omit_reason = "\t"` | HTTP 400; sin administración | HTTP 400; sin administración | aprobado |
+| 3B-62 | HU-14 | Rechazar motivo omitido solo con salto de línea por API | `omit_reason = "\n"` | HTTP 400; sin administración | HTTP 400; sin administración | aprobado |
+| 3B-63 | HU-14 | Rechazar `scheduled_for` ingenuo por API | Fecha sin offset ni zona | HTTP 400; sin administración | HTTP 400; sin administración | aprobado |
+| 3B-64 | HU-14 | Rechazar datetime ingenuo en funciones de Nursing | `utc_seconds`, `current_shift_window`, `classify_dose`, `scheduled_doses` y checklist | `ValueError` explícito | `ValueError` en todos los helpers | aprobado |
+| 3B-65 | HU-14 | Conservar el cálculo de turno con datetime consciente | Fecha consciente UTC en el límite de mañana | Turno mañana, inicio 10:00 y fin 18:00 UTC | Turno mañana, 10:00–18:00 UTC | aprobado |
+| 3B-66 | HU-14 | Incluir cama en dosis actuales y atrasadas | Paciente activo con dosis en el turno actual y en turnos anteriores | Cada fila incluye `bed_id` correspondiente al mismo `bed_code`; sin datos personales añadidos | Pruebas de dosis actuales y atrasadas verifican `bed_id` y `bed_code`; conteo de consultas permanece en cuatro | aprobado |

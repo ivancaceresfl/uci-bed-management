@@ -113,7 +113,10 @@ omitida. La hora se fija en `recorded_at` al registrar y se presenta como hora d
 limitación del modelo, esa hora se toma como hora de administración.
 
 El checklist muestra el turno actual y un bloque de dosis atrasadas de turnos anteriores dentro de las
-24 horas. Los turnos usan `ZoneInfo("America/La_Paz")`: mañana 06:00–14:00, tarde 14:00–22:00 y noche
+24 horas. Cada fila incluye el identificador (`bed_id`) y el código de la cama del paciente internado
+activo, además de los datos de dosis permitidos; ambos identifican la misma cama y se obtienen de la
+asignación activa ya cargada, sin consultas adicionales por fila. No se incluyen documento ni motivo de
+ingreso. Los turnos usan `ZoneInfo("America/La_Paz")`: mañana 06:00–14:00, tarde 14:00–22:00 y noche
 22:00–06:00 (cruza la medianoche). La configuración global permanece `TIME_ZONE = "UTC"` y `USE_TZ =
 True`; la conversión local se realiza explícitamente. Las dosis vencidas no se muestran en el checklist,
 pero permanecen en el historial para reportes futuros.

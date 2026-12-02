@@ -131,6 +131,7 @@ class MedicationAdministrationCreateSerializer(serializers.Serializer):
 class DoseChecklistItemSerializer(serializers.Serializer):
     medication_order_id = serializers.IntegerField()
     full_name = serializers.CharField()
+    bed_id = serializers.IntegerField()
     bed_code = serializers.CharField()
     drug = serializers.CharField()
     dose = serializers.CharField()
