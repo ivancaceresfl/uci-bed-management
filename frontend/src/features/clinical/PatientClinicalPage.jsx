@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import { getBed } from '../beds/bedsApi.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
@@ -73,6 +73,7 @@ function PatientSummary({ patient, bed }) {
 
 function PatientClinicalPage() {
   const { id: bedId } = useParams()
+  const location = useLocation()
   const { user } = useAuth()
   const canManage = CLINICAL_MANAGE_ROLES.has(user.role)
   const canMarkSeen = user.role === 'medico'
@@ -241,7 +242,15 @@ function PatientClinicalPage() {
     ? profile.unseen_results_count
     : null
   const backAction = (
-    <Link className="secondary-button button-link" to="/beds">
+    <Link
+      className="secondary-button button-link"
+      state={location.state?.from?.pathname === '/checklist'
+        ? { statusFilter: location.state.from.statusFilter }
+        : undefined}
+      to={location.state?.from?.pathname === '/checklist'
+        ? '/checklist'
+        : '/beds'}
+    >
       ← Volver
     </Link>
   )
