@@ -47,7 +47,7 @@ cubre HU-13 y HU-14.
 - [x] S3-26 Crear la vista protegida del checklist con el turno actual y dosis atrasadas.
 - [x] S3-27 Añadir administración y omisión desde ficha o checklist, con validación y estados de envío.
 - [x] S3-28 Verificar permisos visuales, carga/error/vacío, accesibilidad y ancho tablet.
-
+- [x] S3-29 mejoras de los enlaces hecho
 ## Criterios de aceptación — Entrega 3A
 - Los registros clínicos nuevos requieren paciente internado activo; en caso contrario, el backend
   responde `400`.
