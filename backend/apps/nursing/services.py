@@ -221,6 +221,7 @@ def _serialize_dose(*, order, scheduled_for, administration, now):
     return {
         "medication_order_id": order.pk,
         "full_name": entry.full_name,
+        "bed_id": entry.assigned_bed_id,
         "bed_code": entry.assigned_bed.code,
         "drug": order.drug,
         "dose": order.dose,

@@ -418,6 +418,7 @@ def test_checklist_response_omits_personal_document_and_reason(
     assert any(
         dose["medication_order_id"] == order.pk
         and dose["full_name"] == entry.full_name
+        and dose["bed_id"] == bed.pk
         and dose["bed_code"] == bed.code
         for dose in response.data["current_doses"]
     )

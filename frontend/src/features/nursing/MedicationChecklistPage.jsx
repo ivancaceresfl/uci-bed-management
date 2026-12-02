@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
@@ -40,7 +41,13 @@ function DoseStatusPill({ status }) {
   )
 }
 
-function DoseTable({ canRecord, doses, emptyMessage, onAction }) {
+function DoseTable({
+  canRecord,
+  doses,
+  emptyMessage,
+  onAction,
+  statusFilter,
+}) {
   if (doses.length === 0) {
     return <p className="clinical-empty">{emptyMessage}</p>
   }
@@ -70,7 +77,23 @@ function DoseTable({ canRecord, doses, emptyMessage, onAction }) {
             <tr key={`${dose.medication_order_id}-${dose.scheduled_for}`}>
               <td>{formatChecklistDateTime(dose.scheduled_for)}</td>
               <td>{dose.full_name}</td>
-              <td>{dose.bed_code}</td>
+              <td>
+                {dose.bed_id !== undefined && dose.bed_id !== null ? (
+                  <Link
+                    aria-label={`Ver ficha de la cama ${dose.bed_code}`}
+                    className="secondary-button button-link"
+                    state={{
+                      from: {
+                        pathname: '/checklist',
+                        statusFilter,
+                      },
+                    }}
+                    to={`/beds/${dose.bed_id}/patient`}
+                  >
+                    {dose.bed_code}
+                  </Link>
+                ) : dose.bed_code}
+              </td>
               <td>{dose.drug}</td>
               <td>{dose.dose}</td>
               <td>{getRouteLabel(dose.route)}</td>
@@ -120,9 +143,15 @@ function getFilteredEmptyMessage({ filter, section, total }) {
 
 function MedicationChecklistPage() {
   const { user } = useAuth()
+  const location = useLocation()
   const canRecord = user.role === 'enfermeria'
   const [checklist, setChecklist] = useState(null)
-  const [statusFilter, setStatusFilter] = useState('todas')
+  const [statusFilter, setStatusFilter] = useState(() => {
+    const restoredFilter = location.state?.statusFilter
+    return STATUS_FILTERS.some(({ value }) => value === restoredFilter)
+      ? restoredFilter
+      : 'todas'
+  })
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [actionError, setActionError] = useState('')
@@ -340,6 +369,7 @@ function MedicationChecklistPage() {
                 total: currentDoses.length,
               })}
               onAction={openDialog}
+              statusFilter={statusFilter}
             />
           </section>
 
@@ -359,6 +389,7 @@ function MedicationChecklistPage() {
                 total: overdueDoses.length,
               })}
               onAction={openDialog}
+              statusFilter={statusFilter}
             />
           </section>
         </>

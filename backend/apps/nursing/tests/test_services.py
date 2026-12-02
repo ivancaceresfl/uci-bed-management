@@ -782,10 +782,12 @@ def test_checklist_uses_bounded_number_of_queries_and_hides_personal_fields(
     )
     assert row["status"] == DoseStatus.ADMINISTRADA_A_TIEMPO
     assert row["full_name"] == entry.full_name
+    assert row["bed_id"] == bed.pk
     assert row["bed_code"] == bed.code
     assert set(row) == {
         "medication_order_id",
         "full_name",
+        "bed_id",
         "bed_code",
         "drug",
         "dose",
@@ -802,7 +804,7 @@ def test_checklist_shows_overdue_from_previous_shift_and_not_expired(
     nursing_admin,
     active_inpatient_factory,
 ):
-    entry, _ = active_inpatient_factory(
+    entry, bed = active_inpatient_factory(
         actor=nursing_admin,
         suffix="nursing-checklist-overdue",
     )
@@ -824,6 +826,10 @@ def test_checklist_shows_overdue_from_previous_shift_and_not_expired(
     assert "2026-11-27T10:00:00+00:00" not in overdue_times
     assert "2026-11-26T13:00:00+00:00" not in overdue_times
     assert all(row["status"] == DoseStatus.ATRASADA for row in checklist["overdue_doses"])
+    assert all(
+        row["bed_id"] == bed.pk and row["bed_code"] == bed.code
+        for row in checklist["overdue_doses"]
+    )
 
 
 @pytest.mark.django_db

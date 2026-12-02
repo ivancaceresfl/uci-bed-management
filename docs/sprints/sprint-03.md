@@ -28,26 +28,25 @@ cubre HU-13 y HU-14.
 - [x] S3-10 Registrar apps y rutas; generar migraciones iniciales de clinical y lab.
 
 ### Entrega 3A — Frontend
-- [ ] S3-11 Añadir enlace a la ficha clínica desde la tarjeta de cama ocupada.
-- [ ] S3-12 Implementar ficha por cama con indicaciones, estados de solicitudes y resultados permitidos.
-- [ ] S3-13 Implementar formularios de indicación y solicitud con validación y errores por campo.
-- [ ] S3-14 Implementar ruta `/lab`, bandeja por prioridad y formularios de toma/resultados.
-- [ ] S3-15 Añadir indicador de resultados nuevos y acción de marcar visto para médico.
-- [ ] S3-16 Verificar roles, carga, error, vacío, accesibilidad y actualización sin WebSockets.
+- [x] S3-12 Implementar ficha por cama con indicaciones, estados de solicitudes y resultados permitidos.
+- [x] S3-13 Implementar formularios de indicación y solicitud con validación y errores por campo.
+- [x] S3-14 Implementar ruta `/lab`, bandeja por prioridad y formularios de toma/resultados.
+- [x] S3-15 Añadir indicador de resultados nuevos y acción de marcar visto para médico.
+- [x] S3-16 Verificar roles, carga, error, vacío, accesibilidad y actualización sin WebSockets.
 
 ### Entrega 3B
-- [ ] S3-17 Crear `apps/nursing` y los modelos inmutables de signos vitales y administración.
-- [ ] S3-18 Añadir restricciones de base de datos, validaciones de servicio y permisos por rol.
-- [ ] S3-19 Implementar consulta de vitales e historial para ficha, con serializer por rol.
-- [ ] S3-20 Implementar cálculo de dosis y checklist de turno con `America/La_Paz`.
-- [ ] S3-21 Implementar administración/omisión transaccional, concurrencia e idempotencia por dosis.
-- [ ] S3-22 Registrar la app, rutas y migración inicial de `nursing`.
-- [ ] S3-23 Extender `load_example_clinical` con vitales idempotentes solo para pacientes `EJ-`.
-- [ ] S3-24 Cubrir permisos, límites/modelo/SQL, ventanas, turnos, rollback, concurrencia y comando.
-- [ ] S3-25 Integrar sección de signos vitales e historial en la ficha; captura solo para enfermería.
-- [ ] S3-26 Crear la vista protegida del checklist con el turno actual y dosis atrasadas.
-- [ ] S3-27 Añadir administración y omisión desde ficha o checklist, con validación y estados de envío.
-- [ ] S3-28 Verificar permisos visuales, carga/error/vacío, accesibilidad y ancho tablet.
+- [x] S3-17 Crear `apps/nursing` y los modelos inmutables de signos vitales y administración.
+- [x] S3-18 Añadir restricciones de base de datos, validaciones de servicio y permisos por rol.
+- [x] S3-19 Implementar consulta de vitales e historial para ficha, con serializer por rol.
+- [x] S3-20 Implementar cálculo de dosis y checklist de turno con `America/La_Paz`.
+- [x] S3-21 Implementar administración/omisión transaccional, concurrencia e idempotencia por dosis.
+- [x] S3-22 Registrar la app, rutas y migración inicial de `nursing`.
+- [x] S3-23 Extender `load_example_clinical` con vitales idempotentes solo para pacientes `EJ-`.
+- [x] S3-24 Cubrir permisos, límites/modelo/SQL, ventanas, turnos, rollback, concurrencia y comando.
+- [x] S3-25 Integrar sección de signos vitales e historial en la ficha; captura solo para enfermería.
+- [x] S3-26 Crear la vista protegida del checklist con el turno actual y dosis atrasadas.
+- [x] S3-27 Añadir administración y omisión desde ficha o checklist, con validación y estados de envío.
+- [x] S3-28 Verificar permisos visuales, carga/error/vacío, accesibilidad y ancho tablet.
 
 ## Criterios de aceptación — Entrega 3A
 - Los registros clínicos nuevos requieren paciente internado activo; en caso contrario, el backend
