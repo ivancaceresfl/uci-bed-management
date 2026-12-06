@@ -45,6 +45,12 @@ export function assignWaitlistEntry(id, bedId) {
   return api.post(`/api/waitlist/${id}/assign/`, { bed_id: bedId })
 }
 
+export function dischargeWaitlistEntry(id, dischargeReason) {
+  return api.post(`/api/waitlist/${id}/discharge/`, {
+    discharge_reason: dischargeReason,
+  })
+}
+
 function messagesFor(value) {
   if (Array.isArray(value)) {
     return value.flatMap(messagesFor)

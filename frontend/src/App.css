@@ -173,6 +173,12 @@
   color: var(--error-text);
 }
 
+.message-success {
+  border: 1px solid color-mix(in srgb, var(--status-active) 45%, transparent);
+  background: var(--status-active-background);
+  color: var(--status-active);
+}
+
 .dashboard-layout {
   display: flex;
   min-height: 100vh;
@@ -816,6 +822,14 @@
   gap: 18px;
 }
 
+.clinical-summary__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 .clinical-summary h2,
 .clinical-section h2,
 .clinical-results h3 {
@@ -1261,6 +1275,24 @@
 .clinical-dialog select,
 .clinical-dialog input {
   color-scheme: dark;
+}
+
+.clinical-discharge-confirm {
+  display: flex;
+  min-height: var(--size-touch-target);
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.clinical-discharge-confirm input {
+  width: 20px;
+  min-height: 20px;
+  accent-color: var(--status-active);
+}
+
+.waitlist-egressed-table {
+  min-width: 700px;
 }
 
 .waitlist-card__actions {

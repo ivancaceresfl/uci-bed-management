@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import BedStatusDialog from './BedStatusDialog.jsx'
 import {
@@ -97,6 +97,10 @@ function CamaCard({ bed, onChooseTransition, canReadClinical }) {
 
 function BedsPage() {
   const { user } = useAuth()
+  const location = useLocation()
+  const [notice] = useState(() => (
+    typeof location.state?.notice === 'string' ? location.state.notice : ''
+  ))
   const [beds, setBeds] = useState(null)
   const [waitingCount, setWaitingCount] = useState(null)
   const [waitlistError, setWaitlistError] = useState('')
@@ -262,6 +266,11 @@ function BedsPage() {
       title="Tablero de camas"
       updatedAt={lastUpdatedAt}
     >
+      {notice && (
+        <p className="message message-success" role="status">
+          {notice}
+        </p>
+      )}
         {errorMessage && (
           <p className="message message-error" role="alert">
             {errorMessage}
