@@ -13,53 +13,53 @@ en 4A.
 ## Sprint Backlog
 
 ### Entrega 4A — Backend
-- [ ] S4-01 Crear un emisor común de eventos, desacoplado de Channels, que programe emisiones con
+- [x] S4-01 Crear un emisor común de eventos, desacoplado de Channels, que programe emisiones con
   `transaction.on_commit` y no incluya datos personales.
-- [ ] S4-02 Añadir estado `egresado`, categorías de egreso, campos de egreso y evento de historial
+- [x] S4-02 Añadir estado `egresado`, categorías de egreso, campos de egreso y evento de historial
   en waitlist; generar una migración nueva sin modificar `0001`.
-- [ ] S4-03 Implementar egreso transaccional para administrador, médico y enfermería: bloquear
+- [x] S4-03 Implementar egreso transaccional para administrador, médico y enfermería: bloquear
   entrada y cama en ese orden, registrar actor/fecha/categoría, escribir historial y cambiar la cama
   a `en_limpieza` mediante el servicio central.
-- [ ] S4-04 Exponer `?status=egresado` para administrador, médico y enfermería; mantener serializers
+- [x] S4-04 Exponer `?status=egresado` para administrador, médico y enfermería; mantener serializers
   por rol: enfermería ve estado, categoría y fecha, pero no usuario de egreso ni datos de asignación.
-- [ ] S4-05 Registrar desde `WaitlistConfig.ready()` una guardia que rechace `ocupada -> en_limpieza`
+- [x] S4-05 Registrar desde `WaitlistConfig.ready()` una guardia que rechace `ocupada -> en_limpieza`
   por `change-status` cuando exista un paciente activo; mantener permitida la transición de ocupación
   manual sin paciente.
-- [ ] S4-06 Añadir la vía interna de transición usada por egreso, que omite la guardia sin omitir el
+- [x] S4-06 Añadir la vía interna de transición usada por egreso, que omite la guardia sin omitir el
   historial ni las reglas de transición centralizadas.
-- [ ] S4-07 Crear `apps/housekeeping` y `BedTask`, con CHECKs para coherencia de estado/fechas y
+- [x] S4-07 Crear `apps/housekeeping` y `BedTask`, con CHECKs para coherencia de estado/fechas y
   unicidad condicional de tarea abierta por cama y tipo.
-- [ ] S4-08 Registrar el manejador de tareas desde `HousekeepingConfig.ready()`; crear/cerrar tareas
+- [x] S4-08 Registrar el manejador de tareas desde `HousekeepingConfig.ready()`; crear/cerrar tareas
   dentro de la transacción central de cambio de cama. Beds debe funcionar si no se registró el
   manejador.
-- [ ] S4-09 Implementar `sync_bed_tasks`, idempotente y manual, para camas existentes en limpieza o
+- [x] S4-09 Implementar `sync_bed_tasks`, idempotente y manual, para camas existentes en limpieza o
   mantenimiento; tareas sincronizadas sin solicitante se muestran como “Sistema”.
-- [ ] S4-10 Implementar bandeja y acciones: filtros/visibilidad por rol, serializers por rol, iniciar
+- [x] S4-10 Implementar bandeja y acciones: filtros/visibilidad por rol, serializers por rol, iniciar
   y finalizar con bloqueo, transacción y horas fijadas por servidor.
-- [ ] S4-11 Finalizar limpieza hacia disponible o mantenimiento
+- [x] S4-11 Finalizar limpieza hacia disponible o mantenimiento
   (`requires_maintenance=true`); finalizar mantenimiento hacia disponible. Crear la tarea siguiente
   en el mismo flujo y rechazar segundos intentos con `400`.
-- [ ] S4-12 Registrar waitlist/housekeeping en configuración y URLs; generar migraciones waitlist
+- [x] S4-12 Registrar waitlist/housekeeping en configuración y URLs; generar migraciones waitlist
   `0002` y housekeeping `0001_initial`.
-- [ ] S4-13 Cubrir roles, `is_staff`/`is_superuser`, privacidad, transiciones, CHECKs, rollback,
+- [x] S4-13 Cubrir roles, `is_staff`/`is_superuser`, privacidad, transiciones, CHECKs, rollback,
   concurrencia, serialización y sincronización idempotente.
-- [ ] S4-14 Verificar que clínica, laboratorio y enfermería excluyan egresados por la consulta común
+- [x] S4-14 Verificar que clínica, laboratorio y enfermería excluyan egresados por la consulta común
   de internados activos, sin cancelar automáticamente indicaciones ni solicitudes.
-- [ ] S4-15 Probar el registro de guardia y manejador en `AppConfig.ready()`; comprobar emisión solo
+- [x] S4-15 Probar el registro de guardia y manejador en `AppConfig.ready()`; comprobar emisión solo
   tras commit y ausencia de eventos si hay rollback.
 
 ### Entrega 4A — Frontend
-- [ ] S4-16 Añadir acción de egreso a la ficha con confirmación y categorías alta, traslado y
+- [x] S4-16 Añadir acción de egreso a la ficha con confirmación y categorías alta, traslado y
   fallecimiento.
-- [ ] S4-17 Añadir filtro “Egresados” a la lista de espera y mostrar solo los campos que permite la
+- [x] S4-17 Añadir filtro “Egresados” a la lista de espera y mostrar solo los campos que permite la
   respuesta por rol.
-- [ ] S4-18 Crear bandeja “Limpieza y mantenimiento” con pestañas/filtros por tipo y tareas abiertas;
+- [x] S4-18 Crear bandeja “Limpieza y mantenimiento” con pestañas/filtros por tipo y tareas abiertas;
   incluir actor de solicitud/inicio según estado.
-- [ ] S4-19 Añadir acciones Iniciar y Finalizar según rol; al finalizar limpieza, permitir indicar si
+- [x] S4-19 Añadir acciones Iniciar y Finalizar según rol; al finalizar limpieza, permitir indicar si
   requiere mantenimiento.
-- [ ] S4-20 Mostrar notas de mantenimiento solo a mantenimiento y administrador, con la advertencia
+- [x] S4-20 Mostrar notas de mantenimiento solo a mantenimiento y administrador, con la advertencia
   “No incluya nombres ni documentos”; mostrar “Sin descripción” cuando corresponda.
-- [ ] S4-21 Añadir rutas, menú, protección por rol, estados de carga/error/vacío, accesibilidad y
+- [x] S4-21 Añadir rutas, menú, protección por rol, estados de carga/error/vacío, accesibilidad y
   diseño adaptable; usar refresco periódico en 4A, sin WebSockets.
 
 ### Entrega 4B — Backend y eventos
