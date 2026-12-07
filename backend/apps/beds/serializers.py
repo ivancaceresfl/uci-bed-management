@@ -44,6 +44,7 @@ class BedReadSerializer(serializers.ModelSerializer):
             status=obj.status,
             role=getattr(user, "role", None),
             is_active=obj.is_active,
+            has_active_patient=getattr(obj, "_has_active_patient", False),
         )
 
     def get_occupant_severity(self, obj):

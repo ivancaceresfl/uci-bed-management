@@ -75,6 +75,13 @@ function NavigationIcon({ name }) {
           <path d="M9 4V2h6v2M8 10l1.5 1.5L12 9m2 2h3m-9 5 1.5 1.5L12 15m2 2h3" />
         </svg>
       )
+    case 'tasks':
+      return (
+        <svg {...iconProps}>
+          <path d="M4 20h16M6 17l9-9m-3-3 3-3 3 3-3 3m-5 5 3 3M5 8h4m-2-2v4" />
+          <path d="M4 20a2 2 0 0 1 2-2h10" />
+        </svg>
+      )
     case 'manageBeds':
       return (
         <svg {...iconProps}>
@@ -164,6 +171,45 @@ function BarraLateralIconos() {
           to="/checklist"
         >
           <NavigationIcon name="checklist" />
+        </NavLink>
+      )}
+      {user.role === 'limpieza' && (
+        <NavLink
+          aria-label="Limpieza"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Limpieza"
+          to="/tasks"
+        >
+          <NavigationIcon name="tasks" />
+        </NavLink>
+      )}
+      {user.role === 'mantenimiento' && (
+        <NavLink
+          aria-label="Mantenimiento"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Mantenimiento"
+          to="/tasks"
+        >
+          <NavigationIcon name="tasks" />
+        </NavLink>
+      )}
+      {user.role === 'administrador' && (
+        <NavLink
+          aria-label="Tareas"
+          className={({ isActive }) =>
+            `dashboard-sidebar__item${isActive ? ' is-active' : ''}`
+          }
+          end
+          title="Tareas"
+          to="/tasks"
+        >
+          <NavigationIcon name="tasks" />
         </NavLink>
       )}
       {user.role === 'administrador' && (
@@ -301,6 +347,7 @@ function ConfirmationDialog({
   confirmLabel,
   destructive = false,
   submitting = false,
+  errorMessage = '',
   onCancel,
   onConfirm,
 }) {
@@ -319,6 +366,11 @@ function ConfirmationDialog({
       >
         <h2 id="confirmation-dialog-title">{title}</h2>
         <p id="confirmation-dialog-message">{message}</p>
+        {errorMessage && (
+          <p className="message message-error" role="alert">
+            {errorMessage}
+          </p>
+        )}
         <div className="form-actions">
           <button
             autoFocus

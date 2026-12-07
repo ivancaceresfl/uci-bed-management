@@ -15,6 +15,8 @@ from apps.clinical.services import (
 from apps.nursing.choices import MedicationAdministrationStatus
 from apps.nursing.models import MedicationAdministration, VitalSigns
 from apps.nursing.services import record_medication_administration
+from apps.waitlist.choices import DischargeReason
+from apps.waitlist.services import discharge_entry
 
 
 def valid_vital_payload(entry_id, **overrides):
@@ -276,6 +278,48 @@ def test_nursing_bed_returns_404_without_active_patient(
     response = api_client.get(reverse("nursing-bed", args=(bed.pk,)))
 
     assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
+def test_egressed_patient_is_excluded_from_nursing_bed_and_checklist(
+    api_client,
+    nursing_admin,
+    nurse_user,
+    active_inpatient_factory,
+):
+    entry, bed = active_inpatient_factory(
+        actor=nursing_admin,
+        suffix="nursing-egressed-patient",
+    )
+    scheduled = timezone.now().replace(microsecond=0)
+    order = create_medication_order(
+        actor=nursing_admin,
+        entry_id=entry.pk,
+        drug="Fármaco ficticio egresado",
+        dose="2 mg",
+        route=MedicationRoute.ORAL,
+        frequency_hours=8,
+        start_at=scheduled,
+    )
+    discharge_entry(
+        entry_id=entry.pk,
+        actor=nursing_admin,
+        reason=DischargeReason.TRASLADO,
+    )
+    api_client.force_authenticate(nurse_user)
+
+    bed_response = api_client.get(reverse("nursing-bed", args=(bed.pk,)))
+    checklist_response = api_client.get(
+        reverse("nursing-medication-checklist")
+    )
+
+    assert bed_response.status_code == status.HTTP_404_NOT_FOUND
+    assert checklist_response.status_code == status.HTTP_200_OK
+    dose_rows = (
+        checklist_response.data["current_doses"]
+        + checklist_response.data["overdue_doses"]
+    )
+    assert all(row["medication_order_id"] != order.pk for row in dose_rows)
 
 
 @pytest.mark.django_db

@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied
 
 from apps.accounts.choices import UserRole
 from apps.beds.models import Bed
-from apps.waitlist.choices import Severity, WaitlistStatus
+from apps.waitlist.choices import DischargeReason, Severity, WaitlistStatus
 from apps.waitlist.models import WaitlistEntry, WaitlistLog, normalize_document_number
 from apps.waitlist.services import ordered_waitlist, register_entry
 
@@ -55,6 +55,9 @@ class WaitlistEntryReadSerializer(
             "assigned_by",
             "assigned_at",
             "cancel_reason",
+            "discharge_reason",
+            "discharged_at",
+            "discharged_by",
             "created_at",
             "updated_at",
             "suggested",
@@ -81,6 +84,8 @@ class WaitlistNursingReadSerializer(
             "reason",
             "severity",
             "status",
+            "discharge_reason",
+            "discharged_at",
             "suggested",
             "waiting_time_seconds",
             "queue_position",
@@ -96,6 +101,8 @@ class WaitlistNursingReadSerializer(
     def get_waiting_time_seconds(self, obj):
         if obj.status == WaitlistStatus.ASIGNADO and obj.assigned_at:
             end_time = obj.assigned_at
+        elif obj.status == WaitlistStatus.EGRESADO and obj.discharged_at:
+            end_time = obj.discharged_at
         elif obj.status == WaitlistStatus.CANCELADO:
             end_time = obj.updated_at
         else:
@@ -148,6 +155,19 @@ class WaitlistCancelSerializer(serializers.Serializer):
         max_length=200,
         trim_whitespace=True,
     )
+
+
+class WaitlistDischargeSerializer(serializers.Serializer):
+    discharge_reason = serializers.ChoiceField(choices=DischargeReason.choices)
+
+    def create(self, validated_data):
+        from apps.waitlist.services import discharge_entry
+
+        return discharge_entry(
+            entry_id=self.context["entry_id"],
+            actor=self.context["request"].user,
+            reason=validated_data["discharge_reason"],
+        )
 
 
 class WaitlistLogReadSerializer(serializers.ModelSerializer):

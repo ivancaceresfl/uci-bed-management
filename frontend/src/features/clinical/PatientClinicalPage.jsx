@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
 import { getBed } from '../beds/bedsApi.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
+import {
+  dischargeWaitlistEntry,
+  getWaitlistApiMessage,
+} from '../waitlist/waitlistApi.js'
 import {
   cancelLabRequest,
   createVitalSigns,
@@ -26,6 +30,7 @@ import {
 } from './clinicalPresentation.js'
 
 const CLINICAL_MANAGE_ROLES = new Set(['administrador', 'medico'])
+const DISCHARGE_ROLES = new Set(['administrador', 'medico', 'enfermeria'])
 const NURSING_RECORD_ROLES = new Set(['enfermeria'])
 const REFRESH_INTERVAL_MS = 15_000
 const PATIENT_FIELDS = [
@@ -47,16 +52,27 @@ function getLoadError(error) {
   return getClinicalApiMessage(error, 'No se pudo cargar la ficha clínica.')
 }
 
-function PatientSummary({ patient, bed }) {
+function PatientSummary({ patient, bed, canDischarge, onDischarge }) {
   return (
     <section aria-labelledby="clinical-patient-title" className="clinical-summary glass">
-      <div>
-        <h2 id="clinical-patient-title">
-          {patient.full_name || 'Ficha del paciente'}
-        </h2>
-        <p className="clinical-summary__bed">
-          Cama {bed?.code ?? '—'}{bed?.ward ? ` · ${bed.ward}` : ''}
-        </p>
+      <div className="clinical-summary__heading">
+        <div>
+          <h2 id="clinical-patient-title">
+            {patient.full_name || 'Ficha del paciente'}
+          </h2>
+          <p className="clinical-summary__bed">
+            Cama {bed?.code ?? '—'}{bed?.ward ? ` · ${bed.ward}` : ''}
+          </p>
+        </div>
+        {canDischarge && (
+          <button
+            className="primary-button primary-button--danger"
+            onClick={onDischarge}
+            type="button"
+          >
+            Egresar paciente
+          </button>
+        )}
       </div>
       <dl className="clinical-patient-fields">
         {PATIENT_FIELDS.filter(([key]) => patient[key] !== undefined
@@ -74,8 +90,10 @@ function PatientSummary({ patient, bed }) {
 function PatientClinicalPage() {
   const { id: bedId } = useParams()
   const location = useLocation()
+  const navigate = useNavigate()
   const { user } = useAuth()
   const canManage = CLINICAL_MANAGE_ROLES.has(user.role)
+  const canDischarge = DISCHARGE_ROLES.has(user.role)
   const canMarkSeen = user.role === 'medico'
   const canRecordVitals = NURSING_RECORD_ROLES.has(user.role)
   const [profile, setProfile] = useState(null)
@@ -186,25 +204,44 @@ function PatientClinicalPage() {
         await cancelLabRequest(dialog.item.id, payload.reason)
       } else if (dialog.type === 'vitals') {
         await createVitalSigns(payload)
+      } else if (dialog.type === 'discharge') {
+        await dischargeWaitlistEntry(profile.patient.id, payload.discharge_reason)
       }
-      setDialog(null)
-      restoreDialogFocus()
-      refresh()
-      if (dialog.type === 'vitals') {
-        setNursingRefreshVersion((version) => version + 1)
+      if (dialog.type === 'discharge') {
+        setDialog(null)
+        navigate('/beds', {
+          replace: true,
+          state: {
+            notice: 'Egreso registrado. El paciente dejó de estar internado y la cama pasó a limpieza.',
+          },
+        })
+      } else {
+        setDialog(null)
+        restoreDialogFocus()
+        refresh()
+        if (dialog.type === 'vitals') {
+          setNursingRefreshVersion((version) => version + 1)
+        }
       }
     } catch (error) {
-      const validation = getClinicalValidationErrors(error)
-      setFieldErrors(validation.fieldErrors)
-      const hasFieldErrors = Object.keys(validation.fieldErrors).length > 0
-      setDialogError(
-        validation.formError
-        || (dialog.type === 'vitals' && hasFieldErrors
-          ? 'No se pudieron guardar los signos vitales. Corrige los campos indicados.'
-          : hasFieldErrors
-            ? ''
-          : getClinicalApiMessage(error, 'No se pudo completar la acción.')),
-      )
+      if (dialog.type === 'discharge') {
+        setDialogError(
+          getWaitlistApiMessage(error, 'No se pudo egresar al paciente.'),
+        )
+        refresh()
+      } else {
+        const validation = getClinicalValidationErrors(error)
+        setFieldErrors(validation.fieldErrors)
+        const hasFieldErrors = Object.keys(validation.fieldErrors).length > 0
+        setDialogError(
+          validation.formError
+          || (dialog.type === 'vitals' && hasFieldErrors
+            ? 'No se pudieron guardar los signos vitales. Corrige los campos indicados.'
+            : hasFieldErrors
+              ? ''
+              : getClinicalApiMessage(error, 'No se pudo completar la acción.')),
+        )
+      }
     } finally {
       actionInProgress.current = false
       setSubmitting(false)
@@ -274,7 +311,14 @@ function PatientClinicalPage() {
         </p>
       )}
 
-      {profile?.patient && <PatientSummary bed={bed} patient={profile.patient} />}
+      {profile?.patient && (
+        <PatientSummary
+          bed={bed}
+          canDischarge={canDischarge}
+          onDischarge={(event) => openDialog('discharge', null, event)}
+          patient={profile.patient}
+        />
+      )}
 
       <NursingVitalSignsSection
         bedId={bedId}
@@ -488,7 +532,9 @@ function PatientClinicalPage() {
       )}
 
       {dialog && (
-        (canManage || (dialog.type === 'vitals' && canRecordVitals))
+        (canManage
+          || (dialog.type === 'vitals' && canRecordVitals)
+          || (dialog.type === 'discharge' && canDischarge))
       ) && (
         <ClinicalActionDialog
           entryId={profile?.patient?.id}

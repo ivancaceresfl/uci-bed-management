@@ -18,6 +18,8 @@ import {
 } from './waitlistApi.js'
 import {
   getSeverityClass,
+  formatDischargeDateTime,
+  getDischargeReasonLabel,
   getSeverityLabel,
   getWaitTimeLabel,
 } from './waitlistPresentation.js'
@@ -29,6 +31,7 @@ const WAITLIST_STATUSES = [
   { value: 'en_espera', label: 'En espera' },
   { value: 'asignado', label: 'Asignados' },
   { value: 'cancelado', label: 'Cancelados' },
+  { value: 'egresado', label: 'Egresados' },
 ]
 
 function WaitlistEntryCard({ entry, now, canManage, onOpenAction }) {
@@ -127,6 +130,7 @@ function WaitlistPage() {
   const bedRequestId = useRef(0)
   const dialogTrigger = useRef(null)
   const registerButton = useRef(null)
+  const actionDialogRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -136,13 +140,13 @@ function WaitlistPage() {
       const currentRequestId = ++requestId
       try {
         const loadedEntries = await getWaitlistEntries(statusFilter)
-        if (active && currentRequestId === requestId) {
+        if (active && currentRequestId === requestId && !actionDialogRef.current) {
           setEntries(loadedEntries)
           setLastUpdatedAt(Date.now())
           setErrorMessage('')
         }
       } catch (error) {
-        if (active && currentRequestId === requestId) {
+        if (active && currentRequestId === requestId && !actionDialogRef.current) {
           setErrorMessage(
             getWaitlistApiMessage(
               error,
@@ -171,6 +175,9 @@ function WaitlistPage() {
   }, [])
 
   const loading = entries === null && !errorMessage
+  const hasDischargedBy = entries?.some((entry) => (
+    Object.prototype.hasOwnProperty.call(entry, 'discharged_by')
+  )) ?? false
 
   function loadAssignableBeds() {
     const requestId = ++bedRequestId.current
@@ -202,6 +209,7 @@ function WaitlistPage() {
 
   function openAction(type, entry, event) {
     dialogTrigger.current = event.currentTarget
+    actionDialogRef.current = true
     setActionError('')
     setFieldErrors({})
     setActionDialog({ type, entry })
@@ -216,6 +224,7 @@ function WaitlistPage() {
   }
 
   function closeAction() {
+    actionDialogRef.current = false
     bedRequestId.current += 1
     setActionDialog(null)
     window.requestAnimationFrame(() => {
@@ -338,6 +347,38 @@ function WaitlistPage() {
         <section aria-live="polite" className="empty-state glass">
           No hay entradas para el estado seleccionado.
         </section>
+      ) : statusFilter === 'egresado' && entries ? (
+        <div
+          aria-label="Pacientes egresados"
+          className="clinical-table-scroll"
+          tabIndex="0"
+        >
+          <table className="clinical-table waitlist-egressed-table">
+            <caption className="visually-hidden">Pacientes egresados</caption>
+            <thead>
+              <tr>
+                <th scope="col">Nombre</th>
+                <th scope="col">Edad</th>
+                <th scope="col">Categoría de egreso</th>
+                <th scope="col">Fecha y hora (La Paz)</th>
+                {hasDischargedBy && <th scope="col">Egresado por (ID)</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {entries.map((entry, index) => (
+                <tr key={entry.id ?? `egresado-${index}`}>
+                  <td>{entry.full_name ?? '—'}</td>
+                  <td>{entry.age ?? '—'}</td>
+                  <td>{getDischargeReasonLabel(entry.discharge_reason)}</td>
+                  <td>{formatDischargeDateTime(entry.discharged_at)}</td>
+                  {hasDischargedBy && (
+                    <td>{entry.discharged_by ?? '—'}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       ) : entries ? (
         <section aria-label="Entradas de lista de espera" className="waitlist-list">
           {entries.map((entry, index) => (

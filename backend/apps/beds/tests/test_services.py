@@ -13,6 +13,9 @@ from apps.beds.services import (
     deactivate_bed,
     validate_bed_transition,
 )
+from apps.waitlist.choices import DischargeReason
+from apps.waitlist.models import WaitlistEntry
+from apps.waitlist.services import assign_entry, discharge_entry
 
 
 @pytest.mark.parametrize(
@@ -73,6 +76,20 @@ def test_inactive_bed_has_no_allowed_transitions():
     )
 
 
+def test_administrator_cannot_close_cleaning_or_maintenance_transitions():
+    assert (
+        allowed_transitions_for(
+            status=BedStatus.EN_LIMPIEZA,
+            role=UserRole.ADMINISTRADOR,
+        )
+        == []
+    )
+    assert BedStatus.DISPONIBLE not in allowed_transitions_for(
+        status=BedStatus.EN_MANTENIMIENTO,
+        role=UserRole.ADMINISTRADOR,
+    )
+
+
 @pytest.mark.django_db
 def test_same_status_is_rejected_without_creating_history(
     bed_factory, admin_user
@@ -105,6 +122,133 @@ def test_inactive_bed_rejects_status_change(bed_factory, admin_user):
         )
 
     assert BedStatusLog.objects.count() == original_log_count
+
+
+@pytest.mark.django_db
+def test_direct_occupied_to_cleaning_is_blocked_for_active_patient(
+    bed_factory,
+    admin_user,
+):
+    from apps.accounts.choices import UserRole
+
+    bed = bed_factory(status=BedStatus.DISPONIBLE)
+    entry = WaitlistEntry.objects.create(
+        full_name="Paciente Ficticio",
+        document_number="BED-GUARD-001",
+        age=40,
+        reason="Motivo ficticio.",
+        severity="urgente",
+    )
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=admin_user)
+    nurse = type(admin_user).objects.create_user(
+        username="bed-guard-nurse",
+        password="Secure-test-password-42!",
+        role=UserRole.ENFERMERIA,
+    )
+
+    with pytest.raises(ValidationError, match="egreso"):
+        change_bed_status(
+            bed_id=bed.pk,
+            actor=nurse,
+            to_status=BedStatus.EN_LIMPIEZA,
+        )
+
+    bed.refresh_from_db()
+    assert bed.status == BedStatus.OCUPADA
+    entry.refresh_from_db()
+    assert entry.status == "asignado"
+
+
+@pytest.mark.django_db
+def test_manual_occupied_to_cleaning_without_active_patient_remains_allowed(
+    bed_factory,
+    user_factory,
+):
+    nurse = user_factory(UserRole.ENFERMERIA, username="manual-cleaning-nurse")
+    bed = bed_factory(status=BedStatus.OCUPADA)
+
+    changed = change_bed_status(
+        bed_id=bed.pk,
+        actor=nurse,
+        to_status=BedStatus.EN_LIMPIEZA,
+    )
+
+    assert changed.status == BedStatus.EN_LIMPIEZA
+
+
+@pytest.mark.django_db
+def test_bed_task_hooks_are_optional_for_beds_service(
+    bed_factory,
+    admin_user,
+    monkeypatch,
+):
+    from apps.beds import services
+
+    bed = bed_factory(status=BedStatus.OCUPADA)
+    monkeypatch.setattr(services, "_bed_status_handler", None)
+
+    changed = change_bed_status(
+        bed_id=bed.pk,
+        actor=admin_user,
+        to_status=BedStatus.EN_LIMPIEZA,
+    )
+
+    assert changed.status == BedStatus.EN_LIMPIEZA
+
+
+@pytest.mark.django_db
+def test_egressed_patient_does_not_appear_as_occupant_severity(
+    api_client,
+    bed_factory,
+    admin_user,
+):
+    from django.urls import reverse
+
+    from apps.accounts.choices import UserRole
+
+    bed = bed_factory()
+    entry = WaitlistEntry.objects.create(
+        full_name="Paciente Ficticio",
+        document_number="BED-EGRESS-001",
+        age=40,
+        reason="Motivo ficticio.",
+        severity="critico",
+    )
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=admin_user)
+    discharge_entry(
+        entry_id=entry.pk,
+        actor=admin_user,
+        reason=DischargeReason.ALTA,
+    )
+    from apps.beds.services import change_bed_status
+
+    cleaner = type(admin_user).objects.create_user(
+        username="bed-egress-cleaner",
+        password="Secure-test-password-42!",
+        role=UserRole.LIMPIEZA,
+    )
+    change_bed_status(
+        bed_id=bed.pk,
+        actor=cleaner,
+        to_status=BedStatus.DISPONIBLE,
+    )
+    change_bed_status(
+        bed_id=bed.pk,
+        actor=admin_user,
+        to_status=BedStatus.OCUPADA,
+    )
+    doctor = type(admin_user).objects.create_user(
+        username="bed-egress-doctor",
+        password="Secure-test-password-42!",
+        role=UserRole.MEDICO,
+    )
+    api_client.force_authenticate(doctor)
+
+    response = api_client.get(reverse("bed-list"))
+
+    bed_data = next(item for item in response.data if item["id"] == bed.pk)
+    assert bed_data["status"] == BedStatus.OCUPADA
+    assert bed_data["occupant_severity"] is None
 
 
 @pytest.mark.django_db

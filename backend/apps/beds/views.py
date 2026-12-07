@@ -35,27 +35,30 @@ class BedViewSet(viewsets.ModelViewSet):
         return [permission() for permission in permission_classes]
 
     def get_queryset(self):
-        queryset = Bed.objects.all()
+        from django.db.models import Exists, OuterRef
+
+        from apps.waitlist.services import active_inpatient_entries
+
+        active_entries_on_bed = active_inpatient_entries().filter(
+            assigned_bed_id=OuterRef("pk")
+        )
+        queryset = Bed.objects.annotate(
+            _has_active_patient=Exists(active_entries_on_bed)
+        )
         if self.request.user.role in (
             UserRole.ADMINISTRADOR,
             UserRole.MEDICO,
             UserRole.ENFERMERIA,
         ):
-            from django.db.models import OuterRef, Subquery
+            from django.db.models import Subquery
 
-            from apps.waitlist.choices import WaitlistStatus
-            from apps.waitlist.models import WaitlistEntry
-
-            latest_assignment = (
-                WaitlistEntry.objects.filter(
-                    assigned_bed_id=OuterRef("pk"),
-                    status=WaitlistStatus.ASIGNADO,
-                )
+            active_assignment = (
+                active_entries_on_bed
                 .order_by("-assigned_at", "-pk")
                 .values("severity")[:1]
             )
             queryset = queryset.annotate(
-                occupant_severity=Subquery(latest_assignment)
+                occupant_severity=Subquery(active_assignment)
             )
         if self.request.user.role != UserRole.ADMINISTRADOR:
             return queryset.filter(is_active=True)

@@ -16,7 +16,8 @@ from apps.clinical.services import (
 )
 from apps.lab.choices import LabExam, LabPriority
 from apps.lab.services import create_lab_request, record_lab_result, take_lab_sample
-from apps.waitlist.choices import WaitlistStatus
+from apps.waitlist.choices import DischargeReason, WaitlistStatus
+from apps.waitlist.services import assign_entry, discharge_entry
 
 
 def order_payload(entry_id, **overrides):
@@ -220,10 +221,10 @@ def test_order_can_be_suspended_after_patient_becomes_inactive(
         order_payload(entry.pk),
         format="json",
     )
-    change_bed_status(
-        bed_id=bed.pk,
+    discharge_entry(
+        entry_id=entry.pk,
         actor=admin_user,
-        to_status="en_limpieza",
+        reason=DischargeReason.TRASLADO,
     )
 
     response = api_client.post(
@@ -553,26 +554,50 @@ def test_bed_patient_endpoint_returns_404_without_active_patient(
 
 
 @pytest.mark.django_db
+def test_egressed_patient_is_excluded_from_clinical_bed_profile(
+    api_client,
+    admin_user,
+    active_inpatient_factory,
+):
+    entry, bed = active_inpatient_factory(
+        actor=admin_user,
+        suffix="clinical-egressed-patient",
+    )
+    discharge_entry(
+        entry_id=entry.pk,
+        actor=admin_user,
+        reason=DischargeReason.TRASLADO,
+    )
+    api_client.force_authenticate(admin_user)
+
+    response = api_client.get(reverse("clinical-bed", args=(bed.pk,)))
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+
+
+@pytest.mark.django_db
 def test_active_patient_is_latest_assignment_for_an_occupied_bed(
-    api_client, admin_user, entry_factory, active_inpatient_factory
+    api_client, admin_user, user_factory, entry_factory, active_inpatient_factory
 ):
     first_entry, bed = active_inpatient_factory(
         actor=admin_user,
         suffix="latest-inpatient-first",
     )
-    change_bed_status(
-        bed_id=bed.pk,
+    discharge_entry(
+        entry_id=first_entry.pk,
         actor=admin_user,
-        to_status="en_limpieza",
+        reason=DischargeReason.TRASLADO,
+    )
+    cleaner = user_factory(
+        UserRole.LIMPIEZA,
+        username="latest-assignment-cleaner",
     )
     change_bed_status(
         bed_id=bed.pk,
-        actor=admin_user,
+        actor=cleaner,
         to_status="disponible",
     )
     latest_entry = entry_factory()
-    from apps.waitlist.services import assign_entry
-
     assign_entry(
         entry_id=latest_entry.pk,
         bed_id=bed.pk,

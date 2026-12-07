@@ -9,7 +9,14 @@ from apps.accounts.choices import UserRole
 from apps.beds.choices import BedStatus
 from apps.beds.models import Bed
 from apps.beds.services import change_bed_status
-from apps.waitlist.choices import Severity, WaitlistEventType, WaitlistStatus
+from apps.beds.services import transition_bed_status_for_discharge
+from apps.core.events import emit_event
+from apps.waitlist.choices import (
+    DischargeReason,
+    Severity,
+    WaitlistEventType,
+    WaitlistStatus,
+)
 from apps.waitlist.models import WaitlistEntry, WaitlistLog, normalize_document_number
 from apps.waitlist.permissions import WAITLIST_MANAGE_ROLES
 
@@ -67,6 +74,10 @@ def active_inpatient_entries():
         .annotate(latest_assignment_id=Subquery(latest_assignment))
         .filter(pk=F("latest_assignment_id"))
     )
+
+
+def has_active_inpatient_on_bed(bed_id):
+    return active_inpatient_entries().filter(assigned_bed_id=bed_id).exists()
 
 
 def lock_active_inpatient_entry(*, entry_id):
@@ -223,5 +234,70 @@ def cancel_entry(*, entry_id, actor, reason):
         event_type=WaitlistEventType.CANCELACION,
         changed_by=actor,
         detail=f"Entrada cancelada: {reason}",
+    )
+    return entry
+
+
+@transaction.atomic
+def discharge_entry(*, entry_id, actor, reason):
+    if getattr(actor, "role", None) not in (
+        UserRole.ADMINISTRADOR,
+        UserRole.MEDICO,
+        UserRole.ENFERMERIA,
+    ):
+        raise PermissionDenied("Su rol no puede egresar pacientes.")
+    if reason not in DischargeReason.values:
+        raise ValidationError({"discharge_reason": "La categoría de egreso no es válida."})
+
+    entry = get_object_or_404(
+        WaitlistEntry.objects.select_for_update(),
+        pk=entry_id,
+    )
+    if entry.status != WaitlistStatus.ASIGNADO or entry.assigned_bed_id is None:
+        raise ValidationError(
+            {"status": "Solo se puede egresar un paciente internado activo."}
+        )
+
+    bed = get_object_or_404(
+        Bed.objects.select_for_update(),
+        pk=entry.assigned_bed_id,
+    )
+    if not active_inpatient_entries().filter(pk=entry.pk).exists():
+        raise ValidationError(
+            {"status": "Solo se puede egresar un paciente internado activo."}
+        )
+
+    discharge_time = timezone.now()
+    transition_bed_status_for_discharge(
+        bed_id=bed.pk,
+        actor=actor,
+        comment=f"Egreso de entrada #{entry.pk}.",
+    )
+    entry.status = WaitlistStatus.EGRESADO
+    entry.discharge_reason = reason
+    entry.discharged_at = discharge_time
+    entry.discharged_by = actor
+    entry.save(
+        update_fields=(
+            "status",
+            "discharge_reason",
+            "discharged_at",
+            "discharged_by",
+            "updated_at",
+        )
+    )
+    WaitlistLog.objects.create(
+        entry=entry,
+        event_type=WaitlistEventType.EGRESO,
+        changed_by=actor,
+        detail=f"Egreso registrado. Categoría: {reason}.",
+    )
+    emit_event(
+        "patient.discharged",
+        {
+            "bed_id": bed.pk,
+            "bed_code": bed.code,
+            "status": WaitlistStatus.EGRESADO,
+        },
     )
     return entry

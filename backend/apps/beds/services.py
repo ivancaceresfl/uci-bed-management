@@ -5,6 +5,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from apps.accounts.choices import UserRole
 from apps.beds.choices import BedStatus
 from apps.beds.models import Bed, BedStatusLog, normalize_bed_code
+from apps.core.events import emit_event
 
 
 TRANSITION_ROLES = {
@@ -24,22 +25,50 @@ TRANSITION_ROLES = {
         (UserRole.ADMINISTRADOR, UserRole.MEDICO, UserRole.ENFERMERIA)
     ),
     (BedStatus.EN_LIMPIEZA, BedStatus.DISPONIBLE): frozenset(
-        (UserRole.ADMINISTRADOR, UserRole.LIMPIEZA)
+        (UserRole.LIMPIEZA,)
     ),
     (BedStatus.EN_LIMPIEZA, BedStatus.EN_MANTENIMIENTO): frozenset(
-        (UserRole.ADMINISTRADOR, UserRole.LIMPIEZA)
+        (UserRole.LIMPIEZA,)
     ),
     (BedStatus.DISPONIBLE, BedStatus.EN_MANTENIMIENTO): frozenset(
         (UserRole.ADMINISTRADOR, UserRole.ENFERMERIA, UserRole.MANTENIMIENTO)
     ),
     (BedStatus.EN_MANTENIMIENTO, BedStatus.DISPONIBLE): frozenset(
-        (UserRole.ADMINISTRADOR, UserRole.MANTENIMIENTO)
+        (UserRole.MANTENIMIENTO,)
     ),
 }
 
 DEACTIVATABLE_STATUSES = frozenset(
     (BedStatus.DISPONIBLE, BedStatus.EN_MANTENIMIENTO)
 )
+_active_patient_guard = None
+_bed_status_handler = None
+
+
+def register_active_patient_guard(guard):
+    global _active_patient_guard
+    if not callable(guard):
+        raise TypeError("La guardia de paciente activo debe ser invocable.")
+    if _active_patient_guard is not None and _active_patient_guard is not guard:
+        raise RuntimeError("Ya existe una guardia de paciente activo registrada.")
+    _active_patient_guard = guard
+
+
+def register_bed_status_handler(handler):
+    global _bed_status_handler
+    if not callable(handler):
+        raise TypeError("El manejador de transiciones debe ser invocable.")
+    if _bed_status_handler is not None and _bed_status_handler is not handler:
+        raise RuntimeError("Ya existe un manejador de transiciones registrado.")
+    _bed_status_handler = handler
+
+
+def is_active_patient_guard_registered():
+    return _active_patient_guard is not None
+
+
+def is_bed_status_handler_registered():
+    return _bed_status_handler is not None
 
 
 def validate_bed_transition(*, from_status, to_status, role):
@@ -55,13 +84,18 @@ def validate_bed_transition(*, from_status, to_status, role):
         raise PermissionDenied("Su rol no puede realizar esta transición.")
 
 
-def allowed_transitions_for(*, status, role, is_active=True):
+def allowed_transitions_for(
+    *, status, role, is_active=True, has_active_patient=False
+):
     if not is_active:
         return []
     return [
         to_status
         for (from_status, to_status), roles in TRANSITION_ROLES.items()
         if from_status == status and role in roles
+        and not (
+            to_status == BedStatus.EN_LIMPIEZA and has_active_patient
+        )
     ]
 
 
@@ -94,8 +128,24 @@ def create_bed(*, actor, data):
     return bed
 
 
-@transaction.atomic
-def change_bed_status(*, bed_id, actor, to_status, comment=""):
+def _change_bed_status(
+    *,
+    bed_id,
+    actor,
+    to_status,
+    comment,
+    bypass_active_patient_guard,
+    task_reason=None,
+):
+    if not isinstance(comment, str):
+        raise ValidationError({"comment": "El comentario debe ser texto."})
+    if to_status == BedStatus.EN_MANTENIMIENTO:
+        comment = comment.strip()
+        if len(comment) > 200:
+            raise ValidationError(
+                {"comment": "El comentario no puede superar 200 caracteres."}
+            )
+
     bed = get_object_or_404(Bed.objects.select_for_update(), pk=bed_id)
     if not bed.is_active:
         raise ValidationError({"detail": "No se puede cambiar el estado de una cama inactiva."})
@@ -105,6 +155,15 @@ def change_bed_status(*, bed_id, actor, to_status, comment=""):
         to_status=to_status,
         role=getattr(actor, "role", None),
     )
+    if (
+        not bypass_active_patient_guard
+        and to_status == BedStatus.EN_LIMPIEZA
+        and _active_patient_guard is not None
+        and _active_patient_guard(bed.pk)
+    ):
+        raise ValidationError(
+            {"to_status": "Use el egreso formal del paciente para liberar la cama."}
+        )
 
     previous_status = bed.status
     bed.status = to_status
@@ -116,7 +175,47 @@ def change_bed_status(*, bed_id, actor, to_status, comment=""):
         changed_by=actor,
         comment=comment,
     )
+    if _bed_status_handler is not None:
+        _bed_status_handler(
+            bed=bed,
+            previous_status=previous_status,
+            actor=actor,
+            comment=comment,
+            task_reason=task_reason,
+        )
+    emit_event(
+        "bed.status_changed",
+        {
+            "bed_id": bed.pk,
+            "bed_code": bed.code,
+            "previous_status": previous_status,
+            "status": bed.status,
+        },
+    )
     return bed
+
+
+@transaction.atomic
+def change_bed_status(*, bed_id, actor, to_status, comment=""):
+    return _change_bed_status(
+        bed_id=bed_id,
+        actor=actor,
+        to_status=to_status,
+        comment=comment,
+        bypass_active_patient_guard=False,
+    )
+
+
+@transaction.atomic
+def transition_bed_status_for_discharge(*, bed_id, actor, comment):
+    return _change_bed_status(
+        bed_id=bed_id,
+        actor=actor,
+        to_status=BedStatus.EN_LIMPIEZA,
+        comment=comment,
+        bypass_active_patient_guard=True,
+        task_reason="egreso",
+    )
 
 
 def _validate_bed_administrator(actor):

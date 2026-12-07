@@ -4,8 +4,35 @@ const SEVERITY_LABELS = {
   estable: 'Estable',
 }
 
+const DISCHARGE_REASON_LABELS = {
+  alta: 'Alta',
+  traslado: 'Traslado',
+  fallecimiento: 'Fallecimiento',
+}
+
 export function getSeverityLabel(severity) {
   return SEVERITY_LABELS[severity] || 'Gravedad no informada'
+}
+
+export function getDischargeReasonLabel(reason) {
+  return DISCHARGE_REASON_LABELS[reason] ?? reason ?? '—'
+}
+
+export function formatDischargeDateTime(value) {
+  if (!value) {
+    return '—'
+  }
+
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return String(value)
+  }
+
+  return new Intl.DateTimeFormat('es-BO', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'America/La_Paz',
+  }).format(date)
 }
 
 export function getSeverityClass(severity) {

@@ -11,7 +11,6 @@ from rest_framework import status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.choices import UserRole
-from apps.beds.services import change_bed_status
 from apps.lab.choices import LabExam, LabPriority, LabRequestStatus
 from apps.lab.models import LabRequest, LabRequestLog
 from apps.lab.services import (
@@ -21,6 +20,8 @@ from apps.lab.services import (
     record_lab_result,
     take_lab_sample,
 )
+from apps.waitlist.choices import DischargeReason
+from apps.waitlist.services import discharge_entry
 
 
 def request_payload(entry_id, **overrides):
@@ -76,10 +77,10 @@ def test_request_create_rejects_inactive_patient_and_overlong_notes(
         request_payload(entry.pk, notes="x" * 201),
         format="json",
     )
-    change_bed_status(
-        bed_id=bed.pk,
+    discharge_entry(
+        entry_id=entry.pk,
         actor=doctor,
-        to_status="en_limpieza",
+        reason=DischargeReason.TRASLADO,
     )
 
     inactive = api_client.post(
@@ -367,10 +368,10 @@ def test_lab_tray_has_minimized_fields_and_server_priority_order(
         exam=LabExam.PCR,
         priority=LabPriority.URGENTE,
     )
-    change_bed_status(
-        bed_id=inactive_bed.pk,
+    discharge_entry(
+        entry_id=inactive_entry.pk,
         actor=admin_user,
-        to_status="en_limpieza",
+        reason=DischargeReason.TRASLADO,
     )
     LabRequest.objects.filter(pk=routine_old.pk).update(
         created_at=timezone.now() - timedelta(minutes=5)
@@ -566,10 +567,10 @@ def test_sampling_requires_active_patient_but_result_can_follow_patient_inactiva
         priority=LabPriority.URGENTE,
     )
     take_lab_sample(request_id=sampled.pk, actor=technician)
-    change_bed_status(
-        bed_id=bed.pk,
+    discharge_entry(
+        entry_id=entry.pk,
         actor=admin_user,
-        to_status="en_limpieza",
+        reason=DischargeReason.TRASLADO,
     )
     api_client.force_authenticate(technician)
 

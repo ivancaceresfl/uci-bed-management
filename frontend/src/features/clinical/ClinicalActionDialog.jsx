@@ -47,6 +47,7 @@ function ClinicalActionDialog({
   submitting,
   errorMessage,
   fieldErrors,
+  task,
   onCancel,
   onSubmit,
 }) {
@@ -69,6 +70,9 @@ function ClinicalActionDialog({
     respiratory_rate: '',
     oxygen_saturation: '',
     temperature_c: '',
+    discharge_reason: '',
+    confirm_discharge: false,
+    requires_maintenance: false,
   })
   const [resultError, setResultError] = useState('')
   const [localFieldErrors, setLocalFieldErrors] = useState({})
@@ -86,6 +90,8 @@ function ClinicalActionDialog({
     vitals: 'Registrar signos vitales',
     administer: 'Administrar dosis',
     omit: 'Omitir dosis',
+    discharge: 'Egresar paciente',
+    task_finish: 'Finalizar tarea',
   }
   const isReasonAction = type === 'suspend' || type === 'cancel'
   const reasonId = 'clinical-action-reason'
@@ -177,6 +183,16 @@ function ClinicalActionDialog({
         return
       }
       onSubmit({ omit_reason: reason })
+    } else if (type === 'discharge') {
+      if (!form.discharge_reason || !form.confirm_discharge) {
+        return
+      }
+      onSubmit({ discharge_reason: form.discharge_reason })
+    } else if (type === 'task_finish') {
+      onSubmit({
+        requires_maintenance: task?.task_type === 'limpieza'
+          && form.requires_maintenance,
+      })
     } else {
       onSubmit({ reason: form.reason.trim() })
     }
@@ -276,6 +292,31 @@ function ClinicalActionDialog({
             </>
           )}
 
+          {type === 'task_finish' && (
+            <>
+              <p>
+                Confirma que finalizó la tarea de {task.task_type_label.toLocaleLowerCase('es')}
+                {' '}en la cama <strong>{task.bed_code}</strong>.
+              </p>
+              {task.task_type === 'limpieza' && (
+                <label
+                  className="clinical-discharge-confirm"
+                  htmlFor="clinical-task-requires-maintenance"
+                >
+                  <input
+                    checked={form.requires_maintenance}
+                    disabled={submitting}
+                    id="clinical-task-requires-maintenance"
+                    name="requires_maintenance"
+                    onChange={updateField}
+                    type="checkbox"
+                  />
+                  <span>La cama requiere mantenimiento</span>
+                </label>
+              )}
+            </>
+          )}
+
           {type === 'lab' && (
             <>
               <label htmlFor="clinical-exam">Examen</label>
@@ -335,6 +376,47 @@ function ClinicalActionDialog({
               Confirma que se tomó la muestra de este examen. La solicitud
               cambiará a “Muestra tomada”.
             </p>
+          )}
+
+          {type === 'discharge' && (
+            <>
+              <p id="clinical-discharge-summary">
+                La cama pasará a limpieza y el paciente dejará de estar internado.
+              </p>
+              <label htmlFor="clinical-discharge-reason">
+                Categoría de egreso
+              </label>
+              <select
+                aria-describedby="clinical-discharge-summary"
+                autoFocus
+                disabled={submitting}
+                id="clinical-discharge-reason"
+                name="discharge_reason"
+                onChange={updateField}
+                required
+                value={form.discharge_reason}
+              >
+                <option value="">Selecciona una categoría</option>
+                <option value="alta">Alta</option>
+                <option value="traslado">Traslado</option>
+                <option value="fallecimiento">Fallecimiento</option>
+              </select>
+              <label
+                className="clinical-discharge-confirm"
+                htmlFor="clinical-discharge-confirm"
+              >
+                <input
+                  checked={form.confirm_discharge}
+                  disabled={submitting}
+                  id="clinical-discharge-confirm"
+                  name="confirm_discharge"
+                  onChange={updateField}
+                  required
+                  type="checkbox"
+                />
+                <span>Confirmo el egreso del paciente</span>
+              </label>
+            </>
           )}
 
           {type === 'result' && (
@@ -537,7 +619,9 @@ function ClinicalActionDialog({
             <button
               className="primary-button"
               disabled={submitting
-                || (type === 'administer' && !form.confirm_administered)}
+                || (type === 'administer' && !form.confirm_administered)
+                || (type === 'discharge'
+                  && (!form.discharge_reason || !form.confirm_discharge))}
               type="submit"
             >
               {submitting
@@ -552,6 +636,10 @@ function ClinicalActionDialog({
                         ? 'Confirmar omisión'
                     : type === 'vitals'
                       ? 'Registrar signos vitales'
+                      : type === 'discharge'
+                        ? 'Egresar paciente'
+                      : type === 'task_finish'
+                        ? 'Finalizar tarea'
                     : 'Confirmar'}
             </button>
           </div>

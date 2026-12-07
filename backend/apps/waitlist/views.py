@@ -8,6 +8,7 @@ from apps.accounts.choices import UserRole
 from apps.waitlist.choices import WaitlistStatus
 from apps.waitlist.models import WaitlistEntry
 from apps.waitlist.permissions import (
+    CanDischargeWaitlist,
     CanManageWaitlist,
     HasWaitlistReadAccess,
     IsWaitlistAdministrator,
@@ -17,6 +18,7 @@ from apps.waitlist.serializers import (
     WaitlistCancelSerializer,
     WaitlistEntryCreateSerializer,
     WaitlistEntryReadSerializer,
+    WaitlistDischargeSerializer,
     WaitlistLogReadSerializer,
     WaitlistNursingReadSerializer,
     WaitlistSeverityChangeSerializer,
@@ -40,6 +42,8 @@ class WaitlistEntryViewSet(viewsets.GenericViewSet):
             permission_classes = (IsAuthenticated, HasWaitlistReadAccess)
         elif self.action == "history":
             permission_classes = (IsAuthenticated, IsWaitlistAdministrator)
+        elif self.action == "discharge":
+            permission_classes = (IsAuthenticated, CanDischargeWaitlist)
         elif self.action in (
             "create",
             "change_severity",
@@ -60,9 +64,7 @@ class WaitlistEntryViewSet(viewsets.GenericViewSet):
             WaitlistStatus.EN_ESPERA,
         )
         if status_filter not in WaitlistStatus.values:
-            raise ValidationError(
-                {"status": "Use en_espera, asignado o cancelado para filtrar."}
-            )
+            raise ValidationError({"status": "El estado indicado no es válido."})
         return ordered_waitlist(status=status_filter)
 
     def get_serializer_class(self):
@@ -74,6 +76,8 @@ class WaitlistEntryViewSet(viewsets.GenericViewSet):
             return WaitlistAssignSerializer
         if self.action == "cancel":
             return WaitlistCancelSerializer
+        if self.action == "discharge":
+            return WaitlistDischargeSerializer
         if self.action == "history":
             return WaitlistLogReadSerializer
         if self.action in ("list", "retrieve"):
@@ -155,6 +159,16 @@ class WaitlistEntryViewSet(viewsets.GenericViewSet):
             actor=request.user,
             reason=serializer.validated_data["reason"],
         )
+        return Response(self.serialize_entry(entry))
+
+    @action(detail=True, methods=("post",), url_path="discharge")
+    def discharge(self, request, pk=None):
+        serializer = self.get_serializer(
+            data=request.data,
+            context={**self.get_serializer_context(), "entry_id": pk},
+        )
+        serializer.is_valid(raise_exception=True)
+        entry = serializer.save()
         return Response(self.serialize_entry(entry))
 
     @action(detail=True, methods=("get",), url_path="history")

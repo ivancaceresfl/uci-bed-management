@@ -11,12 +11,19 @@ from apps.accounts.choices import UserRole
 from apps.accounts.models import User
 from apps.beds.choices import BedStatus
 from apps.beds.models import BedStatusLog
-from apps.waitlist.choices import Severity, WaitlistEventType, WaitlistStatus
+from apps.core import events
+from apps.waitlist.choices import (
+    DischargeReason,
+    Severity,
+    WaitlistEventType,
+    WaitlistStatus,
+)
 from apps.waitlist.models import WaitlistEntry, WaitlistLog
 from apps.waitlist.services import (
     assign_entry,
     cancel_entry,
     change_entry_severity,
+    discharge_entry,
     ordered_waitlist,
     register_entry,
 )
@@ -317,6 +324,156 @@ def test_cancel_requires_reason_and_keeps_entry(admin_user, entry_factory):
         entry=entry,
         event_type=WaitlistEventType.CANCELACION,
     )
+
+
+@pytest.mark.django_db
+def test_discharge_preserves_assignment_and_updates_bed_and_histories(
+    admin_user,
+    user_factory,
+    entry_factory,
+    bed_factory,
+):
+    from apps.accounts.choices import UserRole
+
+    nurse = user_factory(UserRole.ENFERMERIA, username="discharge-service-nurse")
+    entry = entry_factory()
+    bed = bed_factory()
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=admin_user)
+    entry.refresh_from_db()
+    original_assignment = (
+        entry.assigned_bed_id,
+        entry.assigned_by_id,
+        entry.assigned_at,
+    )
+
+    discharged = discharge_entry(
+        entry_id=entry.pk,
+        actor=nurse,
+        reason=DischargeReason.ALTA,
+    )
+    bed.refresh_from_db()
+
+    assert discharged.status == WaitlistStatus.EGRESADO
+    assert discharged.discharge_reason == DischargeReason.ALTA
+    assert discharged.discharged_by == nurse
+    assert discharged.discharged_at is not None
+    assert (
+        discharged.assigned_bed_id,
+        discharged.assigned_by_id,
+        discharged.assigned_at,
+    ) == original_assignment
+    assert bed.status == BedStatus.EN_LIMPIEZA
+    assert WaitlistLog.objects.filter(
+        entry=entry,
+        event_type=WaitlistEventType.EGRESO,
+        changed_by=nurse,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_discharge_events_are_post_commit_and_exclude_personal_data(
+    admin_user,
+    entry_factory,
+    bed_factory,
+    django_capture_on_commit_callbacks,
+    monkeypatch,
+):
+    entry = entry_factory(
+        full_name="Nombre Ficticio Reservado",
+        document_number="DOC-FICTICIO-882",
+        reason="Motivo de ingreso privado ficticio.",
+    )
+    bed = bed_factory()
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=admin_user)
+    dispatched = []
+    monkeypatch.setattr(events, "_dispatch_event", dispatched.append)
+
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        discharge_entry(
+            entry_id=entry.pk,
+            actor=admin_user,
+            reason=DischargeReason.TRASLADO,
+        )
+        assert dispatched == []
+
+    assert len(callbacks) == 3
+    assert {event["type"] for event in dispatched} == {
+        "housekeeping.task_changed",
+        "bed.status_changed",
+        "patient.discharged",
+    }
+    serialized_events = str(dispatched)
+    assert "Nombre Ficticio Reservado" not in serialized_events
+    assert "DOC-FICTICIO-882" not in serialized_events
+    assert "Motivo de ingreso privado ficticio." not in serialized_events
+
+
+@pytest.mark.django_db
+def test_discharge_rejects_nonassigned_entry_and_invalid_category(
+    admin_user,
+    entry_factory,
+):
+    entry = entry_factory()
+
+    with pytest.raises(ValidationError):
+        discharge_entry(
+            entry_id=entry.pk,
+            actor=admin_user,
+            reason=DischargeReason.ALTA,
+        )
+    with pytest.raises(ValidationError):
+        discharge_entry(
+            entry_id=entry.pk,
+            actor=admin_user,
+            reason="texto libre",
+        )
+
+    entry.refresh_from_db()
+    assert entry.status == WaitlistStatus.EN_ESPERA
+    assert not WaitlistLog.objects.filter(
+        entry=entry,
+        event_type=WaitlistEventType.EGRESO,
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_discharge_rolls_back_entry_bed_task_and_logs_when_transition_fails(
+    admin_user,
+    entry_factory,
+    bed_factory,
+    monkeypatch,
+):
+    from apps.beds import services as bed_services
+
+    entry = entry_factory()
+    bed = bed_factory()
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=admin_user)
+    original_waitlist_logs = WaitlistLog.objects.count()
+    original_bed_logs = BedStatusLog.objects.count()
+    original_task_ids = set(
+        bed.housekeeping_tasks.values_list("pk", flat=True)
+    )
+
+    def fail_task_hook(**kwargs):
+        raise RuntimeError("Simulación ficticia de fallo del manejador.")
+
+    monkeypatch.setattr(bed_services, "_bed_status_handler", fail_task_hook)
+    with pytest.raises(RuntimeError):
+        discharge_entry(
+            entry_id=entry.pk,
+            actor=admin_user,
+            reason=DischargeReason.TRASLADO,
+        )
+
+    entry.refresh_from_db()
+    bed.refresh_from_db()
+    assert entry.status == WaitlistStatus.ASIGNADO
+    assert entry.discharge_reason == ""
+    assert entry.discharged_at is None
+    assert bed.status == BedStatus.OCUPADA
+    assert WaitlistLog.objects.count() == original_waitlist_logs
+    assert BedStatusLog.objects.count() == original_bed_logs
+    assert set(bed.housekeeping_tasks.values_list("pk", flat=True)) == original_task_ids
 
 
 @pytest.mark.django_db

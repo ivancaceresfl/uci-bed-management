@@ -1,8 +1,13 @@
 import pytest
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
-from apps.waitlist.choices import WaitlistStatus
-from apps.waitlist.choices import Severity, WaitlistEventType
+from apps.waitlist.choices import (
+    DischargeReason,
+    Severity,
+    WaitlistEventType,
+    WaitlistStatus,
+)
 from apps.waitlist.models import (
     WaitlistEntry,
     WaitlistLog,
@@ -68,3 +73,25 @@ def test_entry_and_log_string_representations_do_not_include_personal_data(
     assert "DOCUMENTO-FICTICIO-999" not in str(entry)
     assert "Nombre Ficticio Confidencial" not in str(log)
     assert "DOCUMENTO-FICTICIO-999" not in str(log)
+
+
+@pytest.mark.django_db
+def test_discharge_database_check_requires_discharge_and_assignment_data(
+    entry_factory,
+    admin_user,
+    bed_factory,
+):
+    entry = entry_factory()
+    bed = bed_factory()
+
+    with pytest.raises(IntegrityError):
+        with transaction.atomic():
+            WaitlistEntry.objects.filter(pk=entry.pk).update(
+                status=WaitlistStatus.EGRESADO,
+                discharge_reason=DischargeReason.ALTA,
+                discharged_at=timezone.now(),
+                discharged_by=admin_user,
+            )
+
+    entry.refresh_from_db()
+    assert entry.status == WaitlistStatus.EN_ESPERA

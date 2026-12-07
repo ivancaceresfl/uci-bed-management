@@ -27,11 +27,13 @@ el administrador.
 | Consultar estado de solicitudes de pacientes activos | X | X | X | | | |
 | Registrar signos vitales y administraciones | | | X | | | |
 | Consultar signos vitales, administraciones y checklist | X | X | X | | | |
-| Solicitar limpieza de cama | | | X | | | |
+| Egresar paciente | X | X | X | | | |
 | Bandeja, toma de muestras y carga de resultados | | | | X | | |
 | Marcar resultado como visto | | X | | | | |
-| Bandeja de limpieza | | | | | X | |
-| Bandeja de mantenimiento | | | | | | X |
+| Consultar bandeja de limpieza | X | | | | X | |
+| Iniciar/finalizar tarea de limpieza | | | | | X | |
+| Consultar bandeja de mantenimiento | X | | | | | X |
+| Iniciar/finalizar tarea de mantenimiento | | | | | | X |
 | Reportes e indicadores | X | | | | | |
 
 Esta matriz es la propuesta inicial; se ajusta conforme avanzan los sprints y la valida el Product Owner.
@@ -129,21 +131,93 @@ y aparecen en la ficha.
 ## Estados de la cama y transiciones permitidas
 Estados: `ocupada`, `en_limpieza`, `en_mantenimiento`, `disponible`, `reservada`.
 
-| Desde | Hacia |
-|-------|-------|
-| disponible | reservada, ocupada, en_mantenimiento |
-| reservada | ocupada, disponible |
-| ocupada | en_limpieza |
-| en_limpieza | disponible, en_mantenimiento |
-| en_mantenimiento | disponible |
+| Desde | Hacia | Roles permitidos |
+|-------|-------|------------------|
+| disponible | reservada, ocupada | administrador, médico |
+| disponible | en_mantenimiento | administrador, enfermería, mantenimiento |
+| reservada | ocupada, disponible | administrador, médico |
+| ocupada | en_limpieza | administrador, médico, enfermería; no disponible si hay paciente activo |
+| en_limpieza | disponible, en_mantenimiento | limpieza |
+| en_mantenimiento | disponible | mantenimiento |
 
 Toda transición registra: cama, estado anterior, estado nuevo, usuario responsable y marca de tiempo.
 Para asignar un paciente desde la lista de espera, la cama debe estar activa y en estado `disponible`;
 las camas reservadas no se asignan mediante este flujo.
 
+El servicio central de transición es el único punto que crea o cierra tareas operativas. La entrada a
+`en_limpieza` crea una tarea de limpieza; la entrada a `en_mantenimiento` crea una tarea de
+mantenimiento; salir de esos estados finaliza la tarea abierta correspondiente. Estas escrituras se
+hacen en la misma transacción que el cambio de estado. El manejador de tareas se registra desde
+`HousekeepingConfig.ready()` y es opcional para que beds pueda funcionar sin housekeeping. Los eventos
+se envían por un único emisor después del commit mediante `transaction.on_commit`; 4A no implementa
+WebSockets ni Channels.
+
+Un cambio `ocupada -> en_limpieza` por el endpoint `change-status` se rechaza con `400` si hay un
+paciente internado activo. La guardia se registra desde `WaitlistConfig.ready()` y solo afecta ese
+endpoint. El egreso formal llama una vía interna del servicio central que omite la guardia; la
+ocupación manual sin paciente activo todavía puede pasar a limpieza. `allowed_transitions` usa la misma
+definición de paciente activo, anotada en bloque en el queryset de camas: no ofrece `en_limpieza` para
+una cama ocupada con paciente activo y no añade consultas por cada cama.
+
+El orden global de bloqueo es: entrada de lista de espera, cama y tarea. Las acciones de inicio y fin
+de tarea conocen primero la cama de la tarea, luego bloquean cama y tarea y revalidan el estado; no
+bloquean una entrada de paciente. El egreso y la asignación bloquean entrada antes que cama. Las
+operaciones compuestas son atómicas y un segundo intento se rechaza sin dejar datos parciales.
+
+## Egreso de pacientes y tareas operativas
+
+El egreso es una acción explícita sobre una entrada asignada mediante
+`POST /api/waitlist/{id}/discharge/`. Solo administrador, médico y enfermería pueden ejecutarla.
+Requiere la categoría `alta`, `traslado` o `fallecimiento`; no acepta texto libre. En una transacción,
+bloquea entrada y cama en ese orden, fija `discharged_at` y `discharged_by` en el servidor, cambia la
+entrada a `egresado`, escribe el evento del historial y cambia la cama de ocupada a `en_limpieza`
+mediante el servicio central. La entrada egresada conserva `assigned_bed`, `assigned_by` y
+`assigned_at` como trazabilidad de la última asignación.
+
+La consulta única `active_inpatient_entries()` reconoce solo entradas `asignado` cuya cama está
+ocupada y cuya asignación es la más reciente. Por ello una entrada egresada deja de ser activa para
+clínica, laboratorio y enfermería; no se cancelan automáticamente sus indicaciones ni solicitudes
+pendientes. La lista acepta `?status=egresado` para administrador, médico y enfermería. Enfermería
+recibe estado, categoría y fecha de egreso, sin `discharged_by` ni campos de asignación; administrador
+y médico reciben los campos completos. Los permisos dependen de `role`, no de `is_staff` ni de
+`is_superuser`.
+
+`apps/housekeeping` registra tareas inmutables de cama, tipo `limpieza` o `mantenimiento` y estado
+`pendiente`, `en_proceso` o `finalizada`. Hay como máximo una tarea abierta por cama y tipo,
+garantizado por una restricción única condicional en base de datos. `requested_by` es quien provocó
+la entrada al estado y solo puede ser nulo en tareas creadas por `sync_bed_tasks`. El comando es
+manual e idempotente y crea pendientes para camas que ya estén en limpieza o mantenimiento.
+
+Las tareas de limpieza guardan la categoría resumida `egreso` u `otro`; alta, traslado o fallecimiento
+se mantienen solo en la entrada egresada y su historial. Transiciones manuales y tareas de
+sincronización usan `otro`. La bandeja de limpieza no muestra notas de mantenimiento ni datos del
+paciente. Las tareas de mantenimiento guardan en `reason` una nota libre de hasta 200 caracteres,
+tomada del comentario de transición; mantenimiento y administrador pueden verla y limpieza no. Si no
+hay nota, se presenta “Sin descripción”. La interfaz advierte no incluir nombres ni documentos.
+
+La bandeja muestra por defecto tareas pendientes y en proceso, de la más antigua primero. Limpieza
+solo ve tareas de limpieza, mantenimiento solo las de mantenimiento y administrador ambas; solo
+administrador puede consultar `?status=finalizada` y solo consulta las tareas: no puede iniciarlas,
+finalizarlas ni cerrar indirectamente una tarea con `change-status`. Las transiciones de salida de
+limpieza y mantenimiento corresponden exclusivamente al rol operativo respectivo. Las tareas pendientes
+muestran quién las solicitó (o “Sistema” si se generaron por sincronización); las que están en proceso
+muestran quién las inició. Solo limpieza inicia/finaliza limpieza y solo mantenimiento inicia/finaliza
+mantenimiento. Iniciar fija actor y hora del servidor. Al finalizar una tarea pendiente directamente
+desde un cambio de cama, el manejador completa `started_by` y `started_at` con el usuario y hora del
+cierre. Finalizar limpieza deja la cama disponible o, con `requires_maintenance=true`, la pasa a
+mantenimiento y crea la tarea siguiente; finalizar mantenimiento deja la cama disponible. Cambios de
+cama y tareas se realizan en una transacción con orden de bloqueos entrada, cama, tarea.
+
+Al no existir una vía de forzado administrativo para cerrar tareas, una tarea operativa atascada puede
+requerir intervención del rol de limpieza o mantenimiento correspondiente. Una futura excepción de
+emergencia deberá exigir motivo, quedar auditada y limitarse a un permiso explícito; no se concede por
+`is_staff` ni `is_superuser`.
+
 ## Lista de espera y priorización
-La app `waitlist` gestiona entradas con los estados `en_espera`, `asignado` y `cancelado`. La hora de
-ingreso es `created_at` de la entrada. El registro, cambio explícito de gravedad, asignación y cancelación
+La app `waitlist` gestiona entradas con los estados `en_espera`, `asignado`, `cancelado` y `egresado`. La hora de
+ingreso es `created_at` de la entrada. El evento de historial `alta` identifica el registro de la entrada
+en la lista; no debe confundirse con la categoría de egreso `alta`, que indica que el paciente es dado
+de alta. El registro, cambio explícito de gravedad, asignación y cancelación
 corresponden a administrador y médico; la consulta de la lista corresponde a administrador, médico y
 enfermería. El historial de eventos solo puede consultarlo administrador. Los permisos se validan en
 backend con el rol del usuario; `is_staff` y `is_superuser` no conceden permisos funcionales.
@@ -152,17 +226,17 @@ La gravedad es `critico`, `urgente` o `estable`. El servidor ordena por gravedad
 urgente antes que estable) y, dentro de la misma gravedad, por mayor tiempo de espera. Solo la primera
 entrada en espera del orden calculado lleva `suggested: true`; es una sugerencia de apoyo, no vinculante.
 La gravedad solo se cambia mediante su acción específica. El listado devuelve por defecto entradas en
-espera y acepta el filtro `status` para `en_espera`, `asignado` o `cancelado`.
+espera y acepta el filtro `status` para `en_espera`, `asignado`, `cancelado` o `egresado`.
 
 El documento se normaliza recortando extremos, colapsando espacios consecutivos y convirtiendo a
 mayúsculas. Solo debe ser único entre entradas `en_espera`, con validación en el servicio y una
 restricción única parcial en la base de datos. Una entrada cancelada no reserva su documento.
 
 Las respuestas completas de lista, detalle y acciones corresponden a administrador y médico. Enfermería
-recibe únicamente identificador, nombre, edad, motivo, gravedad, estado, sugerencia, tiempo de espera en
-segundos y posición de cola; el documento se enmascara mostrando solo sus últimos tres caracteres (si
-tiene tres o menos, se enmascara completo). La respuesta de enfermería no incluye motivo de cancelación
-ni campos de asignación de usuario.
+recibe identificador, nombre, edad, motivo, gravedad, estado, categoría y fecha de egreso cuando
+corresponda, sugerencia, tiempo de espera en segundos y posición de cola; el documento se enmascara
+mostrando solo sus últimos tres caracteres (si tiene tres o menos, se enmascara completo). La respuesta
+de enfermería no incluye motivo de cancelación, `discharged_by` ni campos de asignación.
 
 La asignación solo se realiza sobre una entrada `en_espera` y una cama activa en estado `disponible`;
 no se asignan camas reservadas. La entrada y la cama se bloquean en un orden consistente y la asignación
