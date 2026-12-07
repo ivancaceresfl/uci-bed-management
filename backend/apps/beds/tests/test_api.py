@@ -5,7 +5,9 @@ from rest_framework import status
 from apps.accounts.choices import UserRole
 from apps.beds.choices import BedStatus
 from apps.beds.models import BedStatusLog
-from apps.beds.services import TRANSITION_ROLES
+from apps.beds.services import TRANSITION_ROLES, change_bed_status
+from apps.housekeeping.choices import BedTaskStatus, BedTaskType
+from apps.housekeeping.models import BedTask
 
 
 @pytest.mark.django_db
@@ -90,6 +92,136 @@ def test_all_authenticated_roles_can_view_active_beds(
             for (from_status, to_status), roles in TRANSITION_ROLES.items()
             if from_status == active.status and role in roles
         ]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", tuple(UserRole))
+def test_active_patient_hides_cleaning_transition_without_per_bed_queries(
+    api_client,
+    user_factory,
+    admin_user,
+    bed_factory,
+    active_inpatient_factory,
+    django_assert_num_queries,
+    role,
+):
+    _, active_bed = active_inpatient_factory(
+        actor=admin_user,
+        suffix=f"transition-guard-{role}",
+    )
+    manual_bed = bed_factory(
+        code=f"MANUAL-{role}",
+        status=BedStatus.OCUPADA,
+    )
+    actor = user_factory(role, username=f"transition-reader-{role}")
+    api_client.force_authenticate(actor)
+
+    with django_assert_num_queries(1):
+        response = api_client.get(reverse("bed-list"))
+
+    assert response.status_code == status.HTTP_200_OK
+    beds_by_id = {item["id"]: item for item in response.data}
+    assert BedStatus.EN_LIMPIEZA not in beds_by_id[active_bed.pk]["allowed_transitions"]
+    assert (
+        BedStatus.EN_LIMPIEZA in beds_by_id[manual_bed.pk]["allowed_transitions"]
+    ) is (role in TRANSITION_ROLES[(BedStatus.OCUPADA, BedStatus.EN_LIMPIEZA)])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("initial_status", "target_status", "task_type", "worker_role"),
+    (
+        (
+            BedStatus.EN_LIMPIEZA,
+            BedStatus.DISPONIBLE,
+            BedTaskType.LIMPIEZA,
+            UserRole.LIMPIEZA,
+        ),
+        (
+            BedStatus.EN_LIMPIEZA,
+            BedStatus.EN_MANTENIMIENTO,
+            BedTaskType.LIMPIEZA,
+            UserRole.LIMPIEZA,
+        ),
+        (
+            BedStatus.EN_MANTENIMIENTO,
+            BedStatus.DISPONIBLE,
+            BedTaskType.MANTENIMIENTO,
+            UserRole.MANTENIMIENTO,
+        ),
+    ),
+)
+def test_only_operational_role_can_close_task_through_change_status(
+    api_client,
+    user_factory,
+    bed_factory,
+    initial_status,
+    target_status,
+    task_type,
+    worker_role,
+):
+    requester = user_factory(
+        UserRole.ENFERMERIA,
+        username=f"transition-requester-{task_type}-{target_status}",
+    )
+    bed = bed_factory(
+        code=f"C-{task_type[0]}-{target_status[:4]}",
+        status=(
+            BedStatus.OCUPADA
+            if initial_status == BedStatus.EN_LIMPIEZA
+            else BedStatus.DISPONIBLE
+        ),
+    )
+    change_bed_status(
+        bed_id=bed.pk,
+        actor=requester,
+        to_status=initial_status,
+    )
+    task = BedTask.objects.get(bed=bed, task_type=task_type)
+    original_log_count = BedStatusLog.objects.filter(bed=bed).count()
+    administrator = user_factory(
+        UserRole.ADMINISTRADOR,
+        username=f"transition-admin-{task_type}-{target_status}",
+        is_staff=True,
+        is_superuser=True,
+    )
+    api_client.force_authenticate(administrator)
+
+    forbidden = api_client.post(
+        reverse("bed-change-status", args=(bed.pk,)),
+        {"to_status": target_status},
+        format="json",
+    )
+
+    assert forbidden.status_code == status.HTTP_403_FORBIDDEN
+    bed.refresh_from_db()
+    task.refresh_from_db()
+    assert bed.status == initial_status
+    assert task.status == BedTaskStatus.PENDIENTE
+    assert BedStatusLog.objects.filter(bed=bed).count() == original_log_count
+
+    worker = user_factory(
+        worker_role,
+        username=f"transition-worker-{task_type}-{target_status}",
+    )
+    api_client.force_authenticate(worker)
+    allowed = api_client.post(
+        reverse("bed-change-status", args=(bed.pk,)),
+        {"to_status": target_status},
+        format="json",
+    )
+
+    assert allowed.status_code == status.HTTP_200_OK
+    bed.refresh_from_db()
+    task.refresh_from_db()
+    assert bed.status == target_status
+    assert task.status == BedTaskStatus.FINALIZADA
+    if target_status == BedStatus.EN_MANTENIMIENTO:
+        assert BedTask.objects.filter(
+            bed=bed,
+            task_type=BedTaskType.MANTENIMIENTO,
+            status=BedTaskStatus.PENDIENTE,
+        ).exists()
 
 
 @pytest.mark.django_db
@@ -222,6 +354,31 @@ def test_same_status_and_unknown_transition_return_400_without_new_log(
     assert same_status.status_code == status.HTTP_400_BAD_REQUEST
     assert invalid_transition.status_code == status.HTTP_400_BAD_REQUEST
     assert BedStatusLog.objects.count() == original_log_count
+
+
+@pytest.mark.django_db
+def test_maintenance_transition_comment_over_200_characters_is_rejected(
+    api_client,
+    admin_user,
+    bed_factory,
+):
+    bed = bed_factory()
+    api_client.force_authenticate(admin_user)
+    original_logs = BedStatusLog.objects.count()
+
+    response = api_client.post(
+        reverse("bed-change-status", args=(bed.pk,)),
+        {
+            "to_status": BedStatus.EN_MANTENIMIENTO,
+            "comment": "x" * 201,
+        },
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_400_BAD_REQUEST
+    bed.refresh_from_db()
+    assert bed.status == BedStatus.DISPONIBLE
+    assert BedStatusLog.objects.count() == original_logs
 
 
 @pytest.mark.django_db

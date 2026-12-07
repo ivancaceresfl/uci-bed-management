@@ -205,6 +205,8 @@ def test_nursing_responses_mask_document_and_omit_private_fields(
         "reason",
         "severity",
         "status",
+        "discharge_reason",
+        "discharged_at",
         "suggested",
         "waiting_time_seconds",
         "queue_position",
@@ -448,6 +450,239 @@ def test_status_filter_accepts_all_statuses_for_every_reader_role(
         {"status": "invalid"},
     )
     assert invalid.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "role",
+    (UserRole.ADMINISTRADOR, UserRole.MEDICO, UserRole.ENFERMERIA),
+)
+def test_discharge_and_egresado_filter_use_role_specific_fields(
+    api_client,
+    user_factory,
+    entry_factory,
+    bed_factory,
+    role,
+):
+    from apps.waitlist.choices import DischargeReason
+    from apps.waitlist.services import assign_entry, discharge_entry
+
+    administrator = user_factory(
+        UserRole.ADMINISTRADOR,
+        username=f"discharge-admin-{role}",
+    )
+    actor = user_factory(
+        role,
+        username=f"discharge-reader-{role}",
+        is_staff=True,
+        is_superuser=True,
+    )
+    entry = entry_factory(document_number=f"DISCHARGE-{role}")
+    bed = bed_factory(code=f"D-{tuple(UserRole).index(role):02d}")
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=administrator)
+    discharged = discharge_entry(
+        entry_id=entry.pk,
+        actor=actor,
+        reason=DischargeReason.TRASLADO,
+    )
+    api_client.force_authenticate(actor)
+
+    response = api_client.get(
+        reverse("waitlist-entry-list"),
+        {"status": WaitlistStatus.EGRESADO},
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert len(response.data) == 1
+    payload = response.data[0]
+    assert payload["id"] == discharged.pk
+    assert payload["status"] == WaitlistStatus.EGRESADO
+    assert payload["discharge_reason"] == DischargeReason.TRASLADO
+    assert payload["discharged_at"]
+    if role == UserRole.ENFERMERIA:
+        assert "discharged_by" not in payload
+        assert "assigned_bed" not in payload
+        assert "assigned_by" not in payload
+        assert "assigned_at" not in payload
+    else:
+        assert payload["discharged_by"] == actor.pk
+        assert payload["assigned_bed"] == bed.pk
+        assert payload["assigned_by"] == administrator.pk
+        assert payload["assigned_at"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "role",
+    tuple(
+        role
+        for role in UserRole
+        if role
+        not in (
+            UserRole.ADMINISTRADOR,
+            UserRole.MEDICO,
+            UserRole.ENFERMERIA,
+        )
+    ),
+)
+def test_only_healthcare_roles_can_discharge_even_with_staff_flags(
+    api_client,
+    user_factory,
+    entry_factory,
+    bed_factory,
+    role,
+):
+    from apps.waitlist.choices import DischargeReason
+    from apps.waitlist.services import assign_entry
+
+    administrator = user_factory(
+        UserRole.ADMINISTRADOR,
+        username=f"discharge-role-admin-{role}",
+    )
+    actor = user_factory(
+        role,
+        username=f"discharge-role-{role}",
+        is_staff=True,
+        is_superuser=True,
+    )
+    entry = entry_factory(document_number=f"DISCHARGE-DENY-{role}")
+    bed = bed_factory(code=f"X-{tuple(UserRole).index(role):02d}")
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=administrator)
+    api_client.force_authenticate(actor)
+
+    response = api_client.post(
+        reverse("waitlist-entry-discharge", args=(entry.pk,)),
+        {"discharge_reason": DischargeReason.ALTA},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    entry.refresh_from_db()
+    bed.refresh_from_db()
+    assert entry.status == WaitlistStatus.ASIGNADO
+    assert bed.status == BedStatus.OCUPADA
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", tuple(UserRole))
+def test_discharge_endpoint_role_matrix_uses_role_not_staff_flags(
+    api_client,
+    user_factory,
+    entry_factory,
+    bed_factory,
+    role,
+):
+    from apps.waitlist.choices import DischargeReason
+    from apps.waitlist.services import assign_entry
+
+    administrator = user_factory(
+        UserRole.ADMINISTRADOR,
+        username=f"discharge-matrix-admin-{role}",
+    )
+    actor = user_factory(
+        role,
+        username=f"discharge-matrix-actor-{role}",
+        is_staff=True,
+        is_superuser=True,
+    )
+    entry = entry_factory(document_number=f"DISCHARGE-MATRIX-{role}")
+    bed = bed_factory(code=f"DM-{tuple(UserRole).index(role):02d}")
+    assign_entry(entry_id=entry.pk, bed_id=bed.pk, actor=administrator)
+    api_client.force_authenticate(actor)
+
+    response = api_client.post(
+        reverse("waitlist-entry-discharge", args=(entry.pk,)),
+        {"discharge_reason": DischargeReason.TRASLADO},
+        format="json",
+    )
+
+    allowed = role in (
+        UserRole.ADMINISTRADOR,
+        UserRole.MEDICO,
+        UserRole.ENFERMERIA,
+    )
+    assert response.status_code == (
+        status.HTTP_200_OK if allowed else status.HTTP_403_FORBIDDEN
+    )
+    entry.refresh_from_db()
+    bed.refresh_from_db()
+    assert entry.status == (
+        WaitlistStatus.EGRESADO if allowed else WaitlistStatus.ASIGNADO
+    )
+    assert bed.status == (
+        BedStatus.EN_LIMPIEZA if allowed else BedStatus.OCUPADA
+    )
+
+
+@pytest.mark.django_db
+def test_discharge_api_requires_valid_category_active_assignment_and_single_use(
+    api_client,
+    admin_user,
+    entry_factory,
+    bed_factory,
+):
+    from django.utils import timezone
+
+    from apps.waitlist.choices import DischargeReason
+    from apps.waitlist.models import WaitlistEntry
+    from apps.waitlist.services import assign_entry
+
+    waiting_entry = entry_factory(document_number="DISCHARGE-WAITING")
+    bed = bed_factory(code="DISCHARGE-API")
+    assignable_entry = entry_factory(document_number="DISCHARGE-ASSIGNABLE")
+    assign_entry(
+        entry_id=assignable_entry.pk,
+        bed_id=bed.pk,
+        actor=admin_user,
+    )
+    api_client.force_authenticate(admin_user)
+    url = reverse("waitlist-entry-discharge", args=(assignable_entry.pk,))
+
+    for payload in ({}, {"discharge_reason": ""}, {"discharge_reason": "otro"}):
+        response = api_client.post(url, payload, format="json")
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    waiting_response = api_client.post(
+        reverse("waitlist-entry-discharge", args=(waiting_entry.pk,)),
+        {"discharge_reason": DischargeReason.ALTA},
+        format="json",
+    )
+    assert waiting_response.status_code == status.HTTP_400_BAD_REQUEST
+
+    inactive_bed = bed_factory(code="DISCHARGE-INACTIVE")
+    inactive_entry = entry_factory(
+        document_number="DISCHARGE-INACTIVE",
+        status=WaitlistStatus.ASIGNADO,
+        assigned_bed=inactive_bed,
+        assigned_by=admin_user,
+        assigned_at=timezone.now(),
+    )
+    inactive_response = api_client.post(
+        reverse("waitlist-entry-discharge", args=(inactive_entry.pk,)),
+        {"discharge_reason": DischargeReason.ALTA},
+        format="json",
+    )
+    assert inactive_response.status_code == status.HTTP_400_BAD_REQUEST
+
+    successful = api_client.post(
+        url,
+        {"discharge_reason": DischargeReason.ALTA},
+        format="json",
+    )
+    repeated = api_client.post(
+        url,
+        {"discharge_reason": DischargeReason.ALTA},
+        format="json",
+    )
+    assert successful.status_code == status.HTTP_200_OK
+    assert repeated.status_code == status.HTTP_400_BAD_REQUEST
+    assert WaitlistLog.objects.filter(
+        entry=assignable_entry,
+        event_type=WaitlistEventType.EGRESO,
+    ).count() == 1
+    assignable_entry.refresh_from_db()
+    assert assignable_entry.status == WaitlistStatus.EGRESADO
+    assert WaitlistEntry.objects.filter(pk=inactive_entry.pk).exists()
 
 
 @pytest.mark.django_db

@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'apps.clinical.apps.ClinicalConfig',
     'apps.lab.apps.LabConfig',
     'apps.nursing.apps.NursingConfig',
+    'apps.housekeeping.apps.HousekeepingConfig',
 ]
 
 MIDDLEWARE = [

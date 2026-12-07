@@ -5,7 +5,12 @@ from django.db.models import Q
 
 from apps.beds.models import Bed
 from apps.core.models import BaseModel
-from apps.waitlist.choices import Severity, WaitlistEventType, WaitlistStatus
+from apps.waitlist.choices import (
+    DischargeReason,
+    Severity,
+    WaitlistEventType,
+    WaitlistStatus,
+)
 
 
 def normalize_document_number(value):
@@ -39,6 +44,20 @@ class WaitlistEntry(BaseModel):
     )
     assigned_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.TextField(blank=True, default="")
+    discharge_reason = models.CharField(
+        max_length=20,
+        choices=DischargeReason.choices,
+        blank=True,
+        default="",
+    )
+    discharged_at = models.DateTimeField(null=True, blank=True)
+    discharged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="waitlist_discharges",
+        null=True,
+        blank=True,
+    )
 
     class Meta:
         ordering = ("created_at", "pk")
@@ -57,6 +76,28 @@ class WaitlistEntry(BaseModel):
                 fields=("document_number",),
                 condition=Q(status=WaitlistStatus.EN_ESPERA),
                 name="waitentry_pending_doc_uniq",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        status=WaitlistStatus.EGRESADO,
+                        discharge_reason__in=DischargeReason.values,
+                        discharged_at__isnull=False,
+                        discharged_by__isnull=False,
+                        assigned_bed__isnull=False,
+                        assigned_by__isnull=False,
+                        assigned_at__isnull=False,
+                    )
+                    | (
+                        ~Q(status=WaitlistStatus.EGRESADO)
+                        & Q(
+                            discharge_reason="",
+                            discharged_at__isnull=True,
+                            discharged_by__isnull=True,
+                        )
+                    )
+                ),
+                name="waitentry_discharge_state_ck",
             ),
         )
 
