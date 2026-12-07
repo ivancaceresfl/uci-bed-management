@@ -11,6 +11,7 @@ import WaitlistPage from './features/waitlist/WaitlistPage.jsx'
 import PatientClinicalPage from './features/clinical/PatientClinicalPage.jsx'
 import LabTrayPage from './features/lab/LabTrayPage.jsx'
 import MedicationChecklistPage from './features/nursing/MedicationChecklistPage.jsx'
+import HousekeepingTasksPage from './features/housekeeping/HousekeepingTasksPage.jsx'
 import ProtectedRoute from './routes/ProtectedRoute.jsx'
 import BedsAdminAccess from './routes/BedsAdminAccess.jsx'
 import WaitlistAccess from './routes/WaitlistAccess.jsx'
@@ -18,6 +19,7 @@ import UsersAccess from './routes/UsersAccess.jsx'
 import ClinicalAccess from './routes/ClinicalAccess.jsx'
 import LaboratoryAccess from './routes/LaboratoryAccess.jsx'
 import ChecklistAccess from './routes/ChecklistAccess.jsx'
+import HousekeepingAccess from './routes/HousekeepingAccess.jsx'
 import './App.css'
 
 function App() {
@@ -67,6 +69,16 @@ function App() {
             <LaboratoryAccess>
               <LabTrayPage />
             </LaboratoryAccess>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/tasks"
+        element={
+          <ProtectedRoute>
+            <HousekeepingAccess>
+              <HousekeepingTasksPage />
+            </HousekeepingAccess>
           </ProtectedRoute>
         }
       />

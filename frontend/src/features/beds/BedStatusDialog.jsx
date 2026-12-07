@@ -40,15 +40,30 @@ function BedStatusDialog({
         )}
 
         <form className="bed-dialog__form" onSubmit={handleSubmit}>
-          <label htmlFor="bed-status-comment">Comentario (opcional)</label>
+          <label htmlFor="bed-status-comment">
+            {statusLabel === 'Mantenimiento'
+              ? 'Descripción de la falla (máx. 200 caracteres)'
+              : 'Comentario (opcional)'}
+          </label>
           <textarea
             autoFocus
             id="bed-status-comment"
+            maxLength={statusLabel === 'Mantenimiento' ? 200 : undefined}
             name="comment"
             onChange={(event) => setComment(event.target.value)}
             rows="3"
             value={comment}
           />
+          {statusLabel === 'Mantenimiento' && (
+            <>
+              <span className="waitlist-dialog__counter">
+                {comment.length}/200 caracteres
+              </span>
+              <span className="waitlist-dialog__warning">
+                No incluya nombres ni documentos
+              </span>
+            </>
+          )}
           <div className="form-actions">
             <button
               className="secondary-button"

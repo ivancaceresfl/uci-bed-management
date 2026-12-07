@@ -61,6 +61,27 @@ function HomePage() {
         </section>
       )}
 
+      {['administrador', 'limpieza', 'mantenimiento'].includes(user.role) && (
+        <section
+          aria-labelledby="housekeeping-title"
+          className="home-card module-card glass"
+        >
+          <div>
+            <h2 id="housekeeping-title">
+              {user.role === 'administrador'
+                ? 'Limpieza y mantenimiento'
+                : user.role === 'limpieza'
+                  ? 'Limpieza'
+                  : 'Mantenimiento'}
+            </h2>
+            <p>Consulta las tareas operativas pendientes y en proceso.</p>
+          </div>
+          <Link className="secondary-button button-link" to="/tasks">
+            Abrir bandeja
+          </Link>
+        </section>
+      )}
+
       {user.role === 'administrador' && (
         <section className="home-card admin-card glass" aria-labelledby="admin-title">
           <h2 id="admin-title">Administración</h2>
