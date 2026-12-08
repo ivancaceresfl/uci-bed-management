@@ -62,20 +62,33 @@ en 4A.
 - [x] S4-21 Añadir rutas, menú, protección por rol, estados de carga/error/vacío, accesibilidad y
   diseño adaptable; usar refresco periódico en 4A, sin WebSockets.
 
-### Entrega 4B — Backend y eventos
-- [ ] S4-22 Conectar el emisor común a Channels/Redis sin mover reglas de negocio a consumers.
-- [ ] S4-23 Autorizar suscripciones y grupos de WebSocket según rol; rechazar roles no autorizados.
-- [ ] S4-24 Publicar eventos mínimos de egreso, cambio de estado de cama y tarea; emitir únicamente
-  después del commit y sin datos personales.
-- [ ] S4-25 Probar autorización, distribución por rol, payloads, commit/rollback, reconexión y
-  eventos simultáneos.
+### Entrega 4B — Backend
+- [ ] S4-22 Crear `apps/notifications` con notificaciones, lecturas y tickets WebSocket de un solo
+  uso; incluir una migración inicial con restricciones para eventos, roles y mensajes válidos.
+- [ ] S4-23 Exponer listado de las últimas 50 notificaciones con contador de no leídas y acciones
+  para marcar una o todas como leídas; autenticar a los seis roles y purgar registros con más de
+  30 días mediante un comando manual idempotente.
+- [ ] S4-24 Registrar en `NotificationsConfig.ready()` los manejadores del emisor común; añadir
+  emisiones faltantes en laboratorio, clínica y waitlist sin importar notifications desde esas apps.
+  Centralizar plantillas fijas y mantener separados avisos persistidos y señales efímeras de
+  actualización.
+- [ ] S4-25 Persistir avisos y enviar ambos tipos de mensaje únicamente después del commit. Aislar
+  fallos de persistencia, Redis y manejadores sin datos personales y sin afectar la operación clínica.
+- [ ] S4-26 Configurar Daphne, ASGI, Channels y Redis por entorno; autenticar WebSockets con tickets
+  cuyo hash se consume atómicamente, validar origen exacto, revalidar usuario/rol cada cinco minutos,
+  limitar conexiones a 30 minutos y mantener como máximo tres por usuario.
+- [ ] S4-27 Probar roles, origen, tickets vencidos/reutilizados y concurrentes, límites de conexión,
+  grupos y payloads serializados, callbacks commit/rollback, fallos aislados, endpoints y registro
+  de manejadores. Probar consumers con utilidades síncronas de Channels, sin pytest-asyncio.
 
 ### Entrega 4B — Frontend
-- [ ] S4-26 Conectar las pantallas de lista de espera, camas y bandejas a los eventos autorizados;
-  actualizar datos sin recarga completa.
-- [ ] S4-27 Gestionar carga inicial, reconexión, desconexión y fallback a consulta periódica.
-- [ ] S4-28 Verificar accesibilidad, roles, privacidad y comportamiento ante eventos duplicados o
-  fuera de orden.
+- [ ] S4-28 Añadir campana, contador de no leídas, panel y marcado como leído; obtener un ticket por
+  API autenticada, conectar por WebSocket, anunciar mensajes con `aria-live` y reconectar con espera
+  creciente.
+- [ ] S4-29 Actualizar camas, lista de espera, ficha clínica y bandejas al recibir señales de los
+  temas permitidos; conservar consulta periódica como fallback y evitar recargas completas.
+- [ ] S4-30 Verificar accesibilidad, navegación por destino, privacidad, desconexión, eventos
+  duplicados/fuera de orden y recuperación mediante las APIs REST.
 
 ## Criterios de aceptación — Entrega 4A
 - Solo administrador, médico y enfermería pueden egresar una entrada asignada; el motivo es una
@@ -99,13 +112,26 @@ en 4A.
 - Eventos pasan por un único emisor y se publican solo después de commit. No hay WebSockets en 4A.
 
 ## Criterios de aceptación — Entrega 4B
-- Los WebSockets autorizan conexión y suscripción según el rol, sin depender de `is_staff` ni
-  `is_superuser`.
-- Eventos de egreso, cama y tareas llegan a los roles pertinentes después del commit; nunca se
-  emiten si la transacción revierte.
-- Los payloads no incluyen nombre, documento, motivo de ingreso ni otros datos personales.
-- Las pantallas actualizan sus datos sin recarga completa y cuentan con estado inicial y recuperación
-  ante desconexión.
+- La API autentica a cualquiera de los seis roles; solo usuarios activos pueden pedir tickets y
+  conectar. Un ticket aleatorio de un solo uso, válido 30 segundos, se persiste únicamente como hash
+  y se consume atómicamente. No se usa JWT en la URL.
+- El origen WebSocket debe coincidir exactamente con uno de los orígenes configurados (scheme, host
+  y puerto); conexiones sin origen válido se rechazan.
+- Cada usuario tiene como máximo tres conexiones simultáneas; al abrirse una cuarta se cierra la más
+  antigua. La conexión dura como máximo 30 minutos y revalida usuario activo y rol cada cinco minutos.
+- Los grupos son por rol. Los mensajes persistidos contienen texto fijo y se guardan una vez por cada
+  rol destinatario; las señales efímeras solo incluyen el tema, no texto, y no se persisten.
+- La persistencia y el envío se ejecutan después del commit. Rollback no produce notificación ni
+  mensaje; fallos de persistencia o de Redis se registran sin datos personales y no revierten la
+  operación clínica.
+- Notificaciones REST devuelven las últimas 50 y el contador de no leídas; cualquier rol autenticado
+  puede marcar una o todas como leídas. `purge_notifications` elimina registros de más de 30 días y es
+  manual e idempotente.
+- Los eventos y destinatarios corresponden al contrato documentado en Arquitectura; mensajes y
+  payloads serializados nunca exponen nombre, documento, motivo, resultado, notas ni indicaciones.
+- Las pantallas consultan de nuevo la API al recibir temas relevantes, mantienen un fallback periódico
+  y se recuperan de desconexiones sin recarga completa. La ficha de cama puede mostrar al paciente
+  actual si la cama fue reutilizada antes de que se abra la notificación.
 
 ## Fuera de alcance
 - Reportes e indicadores (Sprint 5).

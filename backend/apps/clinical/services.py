@@ -4,6 +4,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.choices import UserRole
 from apps.clinical.choices import ClinicalEventType, MedicationOrderStatus, MedicationRoute
+from apps.core.events import emit_event
 from apps.clinical.models import (
     MedicationOrder,
     MedicationOrderLog,
@@ -118,6 +119,14 @@ def create_medication_order(
         order=order,
         actor=actor,
         event_type=ClinicalEventType.CREADA,
+    )
+    bed = entry.assigned_bed
+    emit_event(
+        "clinical.indication_created",
+        {
+            "bed_id": entry.assigned_bed_id,
+            "bed_code": bed.code,
+        },
     )
     return order
 

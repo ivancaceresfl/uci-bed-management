@@ -1,6 +1,9 @@
+import logging
+
 from django.db import transaction
 
 
+logger = logging.getLogger(__name__)
 _event_handlers = []
 
 
@@ -13,9 +16,16 @@ def register_event_handler(handler):
 
 def _dispatch_event(event):
     for handler in tuple(_event_handlers):
-        handler(event)
+        try:
+            handler(event)
+        except Exception as error:
+            logger.error(
+                "Event handler failed for %s: %s",
+                event["type"],
+                type(error).__name__,
+            )
 
 
 def emit_event(event_type, payload):
     event = {"type": event_type, "payload": dict(payload)}
-    transaction.on_commit(lambda: _dispatch_event(event))
+    transaction.on_commit(lambda: _dispatch_event(event), robust=True)

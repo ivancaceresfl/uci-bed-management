@@ -10,6 +10,61 @@ administrador, medico, enfermeria, laboratorio, limpieza, mantenimiento.
 El rol de admisión está fuera de alcance; para HU-07 pueden registrar pacientes en espera el médico y
 el administrador.
 
+## Notificaciones y eventos en tiempo real (HU-20)
+
+`apps/core/events.py` es el emisor único de eventos de dominio. Las apps de camas, lista de espera,
+clínica, laboratorio y tareas emiten eventos sin importar `notifications`; la app de notificaciones
+registra sus manejadores desde `NotificationsConfig.ready()`. Los manejadores se ejecutan después del
+commit. Un fallo de un manejador se registra con el tipo de evento y el tipo de error, nunca con el
+contenido, y no se propaga a la operación clínica.
+
+Hay dos tipos de mensaje WebSocket:
+
+1. **Notificación persistida:** evento relevante con texto fijo, guardado una vez por cada rol
+   destinatario. Solo se envía al grupo del rol si se guardó correctamente.
+2. **Señal efímera de actualización:** contiene únicamente un tema (`beds`, `waitlist`, `clinical`,
+   `tasks` o `lab`), no contiene texto y no se persiste. El cliente vuelve a consultar la API REST.
+
+| Evento | Notificación fija y ruta | Roles destinatarios |
+|---|---|---|
+| Cama entra a limpieza | Mensaje fijo con código de cama; `/tasks` | limpieza |
+| Cama entra a mantenimiento | Mensaje fijo con código de cama; `/tasks` | mantenimiento |
+| Cama queda disponible | Mensaje fijo con código de cama; `/beds` | administrador, médico, enfermería |
+| Nueva solicitud de laboratorio | Mensaje fijo con código de cama e indicación de prioridad urgente cuando corresponda; `/lab` | laboratorio |
+| Resultado de laboratorio cargado | Mensaje fijo con código de cama; `/beds/{bed_id}/patient` | médico |
+| Nueva indicación médica | Mensaje fijo con código de cama; `/beds/{bed_id}/patient` | enfermería |
+| Paciente crítico registrado en espera | `Nuevo paciente crítico en lista de espera`; `/waitlist` | médico, administrador |
+
+Las señales efímeras se distribuyen por tema: `beds` a los seis roles; `waitlist` y `clinical` a
+administrador, médico y enfermería; `tasks` a limpieza, mantenimiento y administrador; `lab` a
+laboratorio, médico y administrador. `housekeeping.task_changed` solo provoca una señal `tasks`, no
+una notificación persistida. El aviso de cama disponible cubre también la finalización de tareas.
+Las plantillas viven en un solo lugar y no interpolan texto libre. Los eventos de ficha incluyen el
+código de cama, nunca datos personales. Si la cama fue reutilizada antes de que el destinatario abra
+la ruta de ficha, esta mostrará al paciente que ocupa la cama en ese momento; no se garantiza que sea
+el paciente relacionado con el evento.
+
+Los seis roles pueden acceder a la API de notificaciones y a la conexión autenticada; solo una sesión
+ausente o un usuario inactivo es rechazado como no autenticado. La API devuelve como máximo las 50
+notificaciones más recientes del usuario y rol, junto con lectura y contador de no leídas; permite
+marcar una notificación o todas como leídas. La retención es de 30 días y el comando manual e
+idempotente `purge_notifications` elimina las anteriores.
+
+El endpoint autenticado de ticket crea un valor aleatorio de un solo uso, válido durante 30 segundos.
+La base solo conserva su hash, usuario, caducidad y `used_at`; el consumo es una actualización atómica
+que exige que aún no se haya usado y que no esté vencido. Los tickets vencidos se limpian. El JWT no
+se envía en la URL. El WebSocket exige un origen presente que coincida exactamente (scheme, host y
+puerto) con la lista de orígenes permitidos por entorno. Cada conexión vive como máximo 30 minutos y
+cada cinco minutos revalida que la cuenta siga activa y conserve el mismo rol. Se permiten hasta tres
+conexiones simultáneas por usuario; una cuarta cierra la más antigua. Los grupos de Channels se
+separan por rol.
+
+La persistencia de notificaciones y el envío de notificaciones/señales se programan después del
+commit. Un rollback no deja registros ni mensajes; errores de persistencia o de Redis se registran y
+se aíslan sin deshacer ni convertir en error una acción clínica. La notificación persistida solo se
+envía si se guardó correctamente. Redis se configura por variables de entorno; las pruebas usan la
+capa de Channels en memoria.
+
 | Capacidad | admin | medico | enfermeria | laboratorio | limpieza | mantenimiento |
 |-----------|:-----:|:------:|:----------:|:-----------:|:--------:|:-------------:|
 | Gestionar usuarios y roles | X | | | | | |

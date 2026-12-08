@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 from django.db import transaction
 
@@ -44,3 +46,32 @@ def test_emit_event_callback_is_discarded_on_rollback(
 
     assert callbacks == []
     assert dispatched == []
+
+
+@pytest.mark.django_db
+def test_handler_failure_is_logged_without_stopping_dispatch(
+    caplog,
+    django_capture_on_commit_callbacks,
+    monkeypatch,
+):
+    monkeypatch.setattr(events, "_event_handlers", [])
+    observed = []
+
+    def failing_handler(event):
+        raise ValueError(f"private payload: {event['payload']['record_id']}")
+
+    events.register_event_handler(failing_handler)
+    events.register_event_handler(observed.append)
+
+    with caplog.at_level(logging.ERROR, logger="apps.core.events"):
+        with django_capture_on_commit_callbacks(execute=True):
+            events.emit_event("patient.updated", {"record_id": "sensitive-id"})
+
+    assert len(observed) == 1
+    assert [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "apps.core.events"
+    ] == ["Event handler failed for patient.updated: ValueError"]
+    assert "sensitive-id" not in caplog.text
+    assert "private payload" not in caplog.text

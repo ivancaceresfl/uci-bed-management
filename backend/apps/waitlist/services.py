@@ -132,6 +132,10 @@ def register_entry(*, actor, data):
         changed_by=actor,
         detail=f"Ingreso a la lista de espera. Gravedad inicial: {entry.severity}.",
     )
+    if entry.severity == Severity.CRITICO:
+        emit_event("waitlist.critical_registered", {})
+    else:
+        emit_event("waitlist.entry_changed", {})
     return entry
 
 
@@ -156,6 +160,7 @@ def change_entry_severity(*, entry_id, actor, severity):
         changed_by=actor,
         detail=f"Gravedad cambiada de {previous_severity} a {severity}.",
     )
+    emit_event("waitlist.entry_changed", {})
     return entry
 
 
@@ -203,6 +208,7 @@ def assign_entry(*, entry_id, bed_id, actor):
         changed_by=actor,
         detail=f"Cama {bed.code} asignada.",
     )
+    emit_event("waitlist.entry_changed", {})
     return entry
 
 
@@ -235,6 +241,7 @@ def cancel_entry(*, entry_id, actor, reason):
         changed_by=actor,
         detail=f"Entrada cancelada: {reason}",
     )
+    emit_event("waitlist.entry_changed", {})
     return entry
 
 

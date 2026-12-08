@@ -9,4 +9,5 @@ urlpatterns = [
     path('api/lab/', include('apps.lab.urls')),
     path('api/nursing/', include('apps.nursing.urls')),
     path('api/housekeeping/', include('apps.housekeeping.urls')),
+    path('api/notifications/', include('apps.notifications.urls')),
 ]
