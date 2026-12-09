@@ -25,14 +25,14 @@ def role_group_name(role):
 
 def _record_failure(event_type, operation, error):
     logger.error(
-        "Notification event %s %s failed: %s",
+        "Notification failure event=%s operation=%s error=%s",
         event_type,
         operation,
         type(error).__name__,
     )
 
 
-def _send_to_role(*, role, message, event_type, operation):
+def _send_to_role(*, role, message, event_type):
     try:
         channel_layer = get_channel_layer()
         if channel_layer is None:
@@ -42,7 +42,7 @@ def _send_to_role(*, role, message, event_type, operation):
             message,
         )
     except Exception as error:
-        _record_failure(event_type, operation, error)
+        _record_failure(event_type, "channel", error)
 
 
 def _notification_payload(notification):
@@ -81,13 +81,12 @@ def _publish_notifications(*, event_type, payload):
                 "notification": _notification_payload(notification),
             }
         except Exception as error:
-            _record_failure(event_type, "serialization", error)
+            _record_failure(event_type, "handler", error)
             continue
         _send_to_role(
             role=notification.recipient_role,
             message=message,
             event_type=event_type,
-            operation="delivery",
         )
 
 
@@ -110,7 +109,6 @@ def _publish_refresh_signals(event_type):
                 role=role,
                 message=message,
                 event_type=event_type,
-                operation="refresh delivery",
             )
 
 
@@ -130,8 +128,8 @@ def handle_domain_event(event):
         elif event_type in NOTIFICATION_TEMPLATES:
             _publish_notifications(event_type=event_type, payload=payload)
     except Exception as error:
-        _record_failure(event_type, "handling", error)
+        _record_failure(event_type, "handler", error)
     try:
         _publish_refresh_signals(event_type)
     except Exception as error:
-        _record_failure(event_type, "refresh handling", error)
+        _record_failure(event_type, "handler", error)

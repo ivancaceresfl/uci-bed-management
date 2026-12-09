@@ -68,10 +68,18 @@ def test_handler_failure_is_logged_without_stopping_dispatch(
             events.emit_event("patient.updated", {"record_id": "sensitive-id"})
 
     assert len(observed) == 1
-    assert [
-        record.getMessage()
+    failure_records = [
+        record
         for record in caplog.records
         if record.name == "apps.core.events"
-    ] == ["Event handler failed for patient.updated: ValueError"]
+    ]
+    assert len(failure_records) == 1
+    failure = failure_records[0]
+    assert failure.getMessage() == (
+        "Event dispatch failure event=patient.updated "
+        "operation=handler error=ValueError"
+    )
+    assert failure.args == ("patient.updated", "handler", "ValueError")
+    assert failure.exc_info is None
     assert "sensitive-id" not in caplog.text
     assert "private payload" not in caplog.text

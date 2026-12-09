@@ -3,11 +3,13 @@ import hashlib
 import json
 import logging
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from channels.testing import WebsocketCommunicator
+from django.core.cache import cache
 from django.core.management import call_command
 from django.db import IntegrityError, transaction
 from django.utils.dateparse import parse_datetime
@@ -75,6 +77,18 @@ def test_ticket_cannot_be_consumed_after_expiration(notification_user_factory):
     assert WebSocketTicket.objects.get(user=user).used_at is None
 
 
+@pytest.mark.parametrize(
+    "ticket",
+    ("a" * 42, "a" * 44, "!" * 43, "á" * 43),
+)
+def test_malformed_ticket_is_rejected_without_database_lookup(monkeypatch, ticket):
+    unexpected_query = Mock(side_effect=AssertionError("No debe consultar la base."))
+    monkeypatch.setattr(WebSocketTicket.objects, "filter", unexpected_query)
+
+    assert async_to_sync(_consume_ticket)(ticket) is None
+    unexpected_query.assert_not_called()
+
+
 @pytest.mark.django_db
 def test_all_roles_can_list_notifications_and_request_tickets(
     notification_user_factory,
@@ -91,6 +105,72 @@ def test_all_roles_can_list_notifications_and_request_tickets(
         assert response.status_code == 201
         assert set(response.data) == {"ticket", "expires_at"}
         assert WebSocketTicket.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_websocket_ticket_rate_limit_is_ten_per_minute_per_user(
+    notification_user_factory,
+):
+    cache.clear()
+    user = notification_user_factory(UserRole.MEDICO)
+    another_user = notification_user_factory(
+        UserRole.ADMINISTRADOR,
+        username="ticket-throttle-other-user",
+    )
+    client = APIClient()
+    client.force_authenticate(user=user)
+
+    responses = [
+        client.post("/api/notifications/ws-ticket/", {}, format="json")
+        for _ in range(11)
+    ]
+
+    assert [response.status_code for response in responses] == [201] * 10 + [429]
+    assert "10 tickets WebSocket por minuto" in responses[-1].data["detail"]
+    assert WebSocketTicket.objects.filter(user=user).count() == 10
+
+    client.force_authenticate(user=another_user)
+    assert client.post(
+        "/api/notifications/ws-ticket/",
+        {},
+        format="json",
+    ).status_code == 201
+
+
+@pytest.mark.django_db
+def test_issuing_ticket_removes_only_that_users_expired_tickets(
+    notification_user_factory,
+):
+    user = notification_user_factory(UserRole.MEDICO)
+    other_user = notification_user_factory(
+        UserRole.ADMINISTRADOR,
+        username="ticket-cleanup-other-user",
+    )
+    old_user_ticket, _ = create_websocket_ticket(user=user)
+    other_ticket, _ = create_websocket_ticket(user=other_user)
+    retained_ticket, _ = create_websocket_ticket(user=user)
+    now = timezone.now()
+    WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(old_user_ticket.encode("ascii")).hexdigest(),
+    ).update(expires_at=now - timedelta(seconds=1))
+    WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(other_ticket.encode("ascii")).hexdigest(),
+    ).update(expires_at=now - timedelta(seconds=1))
+
+    new_ticket, _ = create_websocket_ticket(user=user)
+
+    assert not WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(old_user_ticket.encode("ascii")).hexdigest(),
+    ).exists()
+    assert WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(other_ticket.encode("ascii")).hexdigest(),
+    ).exists()
+    assert WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(retained_ticket.encode("ascii")).hexdigest(),
+    ).exists()
+    assert WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(new_ticket.encode("ascii")).hexdigest(),
+    ).exists()
 
 
 @pytest.mark.django_db
@@ -602,15 +682,27 @@ def test_notification_purge_is_idempotent_and_removes_expired_tickets(
         created_at=timezone.now() - timedelta(days=31)
     )
     expired_ticket, _ = create_websocket_ticket(user=user)
+    recent_expired_ticket, _ = create_websocket_ticket(
+        user=notification_user_factory(
+            UserRole.ENFERMERIA,
+            username="purge-recent-ticket-user",
+        ),
+    )
     WebSocketTicket.objects.filter(
         token_hash=hashlib.sha256(expired_ticket.encode()).hexdigest()
-    ).update(expires_at=timezone.now() - timedelta(seconds=1))
+    ).update(expires_at=timezone.now() - timedelta(days=1, seconds=1))
+    WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(recent_expired_ticket.encode()).hexdigest()
+    ).update(expires_at=timezone.now() - timedelta(hours=1))
 
     call_command("purge_notifications")
     call_command("purge_notifications")
 
     assert not Notification.objects.filter(pk=old_notification.pk).exists()
     assert not WebSocketTicket.objects.filter(user=user).exists()
+    assert WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(recent_expired_ticket.encode()).hexdigest()
+    ).exists()
     assert "Notificaciones eliminadas: 0" in capsys.readouterr().out
 
 

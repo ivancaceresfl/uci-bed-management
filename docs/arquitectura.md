@@ -15,8 +15,10 @@ el administrador.
 `apps/core/events.py` es el emisor único de eventos de dominio. Las apps de camas, lista de espera,
 clínica, laboratorio y tareas emiten eventos sin importar `notifications`; la app de notificaciones
 registra sus manejadores desde `NotificationsConfig.ready()`. Los manejadores se ejecutan después del
-commit. Un fallo de un manejador se registra con el tipo de evento y el tipo de error, nunca con el
-contenido, y no se propaga a la operación clínica.
+commit. Un fallo se registra únicamente con el nombre del evento, la etiqueta de operación (`handler`,
+`persistence` o `channel`) y la clase del error; nunca se registra el mensaje de la excepción, el
+contenido de la notificación, el payload, el código de cama ni datos del paciente. Los errores no se
+propagan a la operación clínica.
 
 Hay dos tipos de mensaje WebSocket:
 
@@ -52,18 +54,27 @@ idempotente `purge_notifications` elimina las anteriores.
 
 El endpoint autenticado de ticket crea un valor aleatorio de un solo uso, válido durante 30 segundos.
 La base solo conserva su hash, usuario, caducidad y `used_at`; el consumo es una actualización atómica
-que exige que aún no se haya usado y que no esté vencido. Los tickets vencidos se limpian. El JWT no
-se envía en la URL. El WebSocket exige un origen presente que coincida exactamente (scheme, host y
-puerto) con la lista de orígenes permitidos por entorno. Cada conexión vive como máximo 30 minutos y
-cada cinco minutos revalida que la cuenta siga activa y conserve el mismo rol. Se permiten hasta tres
-conexiones simultáneas por usuario; una cuarta cierra la más antigua. Los grupos de Channels se
-separan por rol.
+que exige que aún no se haya usado y que no esté vencido. Se permiten hasta 10 emisiones por minuto y
+usuario; al emitir se eliminan los tickets vencidos de ese usuario. El comando manual e idempotente
+`purge_notifications` elimina notificaciones de más de 30 días y tickets vencidos hace más de un día.
+El JWT no se envía en la URL. El WebSocket exige un origen presente que coincida exactamente
+(scheme, host y puerto) con la lista de orígenes permitidos por entorno. Cada conexión vive como
+máximo 30 minutos y cada cinco minutos revalida que la cuenta siga activa y conserve el mismo rol. Se
+permiten hasta tres conexiones simultáneas por usuario; una cuarta cierra la más antigua. Los grupos
+de Channels se separan por rol.
 
 La persistencia de notificaciones y el envío de notificaciones/señales se programan después del
 commit. Un rollback no deja registros ni mensajes; errores de persistencia o de Redis se registran y
 se aíslan sin deshacer ni convertir en error una acción clínica. La notificación persistida solo se
 envía si se guardó correctamente. Redis se configura por variables de entorno; las pruebas usan la
 capa de Channels en memoria.
+
+## Identificación de camas
+
+El código se recorta en los extremos y se convierte a mayúsculas; el resultado debe cumplir
+`^[A-Z0-9][A-Z0-9-]{0,19}$`. El servicio valida el formato al crear una cama y cuando se cambia su
+código. Editar otros campos no valida ni bloquea códigos antiguos que no cumplan la regla. La
+validación equivalente mediante `CHECK` en la base de datos queda pendiente de una migración futura.
 
 | Capacidad | admin | medico | enfermeria | laboratorio | limpieza | mantenimiento |
 |-----------|:-----:|:------:|:----------:|:-----------:|:--------:|:-------------:|

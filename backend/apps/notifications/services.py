@@ -14,6 +14,10 @@ WEBSOCKET_TICKET_TTL = timedelta(seconds=30)
 def create_websocket_ticket(*, user):
     token = secrets.token_urlsafe(32)
     now = timezone.now()
+    WebSocketTicket.objects.filter(
+        user=user,
+        expires_at__lte=now,
+    ).delete()
     ticket = WebSocketTicket.objects.create(
         token_hash=hashlib.sha256(token.encode("ascii")).hexdigest(),
         user=user,

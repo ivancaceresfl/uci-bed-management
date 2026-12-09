@@ -1,6 +1,7 @@
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import Throttled
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,6 +13,7 @@ from apps.notifications.services import (
     mark_all_notifications_read,
     mark_notification_read,
 )
+from apps.notifications.throttles import WebSocketTicketThrottle
 
 
 class NotificationListView(APIView):
@@ -76,10 +78,17 @@ class NotificationReadAllView(APIView):
 
 class WebSocketTicketView(APIView):
     permission_classes = (IsAuthenticated,)
+    throttle_classes = (WebSocketTicketThrottle,)
 
     def post(self, request):
         token, expires_at = create_websocket_ticket(user=request.user)
         return Response(
             {"ticket": token, "expires_at": expires_at},
             status=status.HTTP_201_CREATED,
+        )
+
+    def throttled(self, request, wait):
+        raise Throttled(
+            wait=wait,
+            detail="Se permiten como máximo 10 tickets WebSocket por minuto.",
         )

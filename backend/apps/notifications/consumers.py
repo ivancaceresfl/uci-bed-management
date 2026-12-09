@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import re
 import time
 from collections import defaultdict
 from threading import Lock
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
 MAX_CONNECTIONS_PER_USER = 3
 MAX_CONNECTION_AGE_SECONDS = 30 * 60
 ROLE_REVALIDATION_INTERVAL_SECONDS = 5 * 60
+TICKET_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}\Z")
 
 
 class ConnectionRegistry:
@@ -60,12 +62,9 @@ connection_registry = ConnectionRegistry()
 
 @database_sync_to_async
 def _consume_ticket(raw_ticket):
-    if not raw_ticket:
+    if not isinstance(raw_ticket, str) or not TICKET_PATTERN.fullmatch(raw_ticket):
         return None
-    try:
-        ticket_bytes = raw_ticket.encode("ascii")
-    except UnicodeEncodeError:
-        return None
+    ticket_bytes = raw_ticket.encode("ascii")
     ticket_hash = hashlib.sha256(ticket_bytes).hexdigest()
     now = timezone.now()
     user_id = (

@@ -20,8 +20,9 @@ def _dispatch_event(event):
             handler(event)
         except Exception as error:
             logger.error(
-                "Event handler failed for %s: %s",
+                "Event dispatch failure event=%s operation=%s error=%s",
                 event["type"],
+                "handler",
                 type(error).__name__,
             )
 

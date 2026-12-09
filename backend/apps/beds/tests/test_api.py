@@ -4,7 +4,7 @@ from rest_framework import status
 
 from apps.accounts.choices import UserRole
 from apps.beds.choices import BedStatus
-from apps.beds.models import BedStatusLog
+from apps.beds.models import Bed, BedStatusLog
 from apps.beds.services import TRANSITION_ROLES, change_bed_status
 from apps.housekeeping.choices import BedTaskStatus, BedTaskType
 from apps.housekeeping.models import BedTask
@@ -280,6 +280,58 @@ def test_create_rejects_blank_required_fields(api_client, admin_user, field, val
     response = api_client.post(reverse("bed-list"), data, format="json")
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "code",
+    ("UCI 01", "-UCI", "UCI_", "UCI/01", "É-01", "A" * 21),
+)
+def test_create_and_update_reject_invalid_bed_code_format(
+    api_client,
+    admin_user,
+    bed_factory,
+    code,
+):
+    api_client.force_authenticate(admin_user)
+    create_response = api_client.post(
+        reverse("bed-list"),
+        {"code": code, "ward": "Sala de prueba"},
+        format="json",
+    )
+    bed = bed_factory(code="UCI-VALID")
+    update_response = api_client.patch(
+        reverse("bed-detail", args=(bed.pk,)),
+        {"code": code},
+        format="json",
+    )
+
+    assert create_response.status_code == status.HTTP_400_BAD_REQUEST
+    assert update_response.status_code == status.HTTP_400_BAD_REQUEST
+    bed.refresh_from_db()
+    assert bed.code == "UCI-VALID"
+
+
+@pytest.mark.django_db
+def test_patch_other_fields_does_not_reject_legacy_invalid_bed_code(
+    api_client,
+    admin_user,
+    bed_factory,
+):
+    bed = bed_factory()
+    Bed.objects.filter(pk=bed.pk).update(code="OLD CODE")
+    api_client.force_authenticate(admin_user)
+
+    response = api_client.patch(
+        reverse("bed-detail", args=(bed.pk,)),
+        {"ward": "Sala actualizada"},
+        format="json",
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.data["code"] == "OLD CODE"
+    assert response.data["ward"] == "Sala actualizada"
+    assert Bed.objects.get(pk=bed.pk).code == "OLD CODE"
 
 
 @pytest.mark.django_db

@@ -206,13 +206,12 @@ REFRESH_CONTRACT_CASES = (
 def capture_role_sends(monkeypatch):
     sent = []
 
-    def record(*, role, message, event_type, operation):
+    def record(*, role, message, event_type):
         sent.append(
             {
                 "role": role,
                 "message": message,
                 "event_type": event_type,
-                "operation": operation,
             }
         )
 
@@ -493,13 +492,24 @@ def test_failed_core_handler_does_not_abort_clinical_order_and_logs_only_safe_fi
             )
 
     assert MedicationOrder.objects.filter(pk=order.pk).exists()
-    assert [
-        record.getMessage()
+    failure_records = [
+        record
         for record in caplog.records
         if record.name == "apps.core.events"
-    ] == [
-        "Event handler failed for clinical.indication_created: RuntimeError",
     ]
+    assert len(failure_records) == 1
+    failure = failure_records[0]
+    assert failure.getMessage() == (
+        "Event dispatch failure event=clinical.indication_created "
+        "operation=handler error=RuntimeError"
+    )
+    assert failure.args == (
+        "clinical.indication_created",
+        "handler",
+        "RuntimeError",
+    )
+    assert failure.exc_info is None
+    assert not any(value in failure.getMessage() for value in SENSITIVE_VALUES)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -530,14 +540,24 @@ def test_notification_persistence_failure_does_not_abort_clinical_operation(
     assert MedicationOrder.objects.filter(pk=order.pk).exists()
     assert Notification.objects.count() == 0
     failures = [
-        record.getMessage()
+        record
         for record in caplog.records
         if record.name == "apps.notifications.events"
     ]
-    assert failures == [
-        "Notification event clinical.indication_created failed: RuntimeError",
-    ]
-    assert SENSITIVE_VALUES[4] not in caplog.text
+    assert len(failures) == 1
+    failure = failures[0]
+    assert failure.getMessage() == (
+        "Notification failure event=clinical.indication_created "
+        "operation=persistence error=RuntimeError"
+    )
+    assert failure.args == (
+        "clinical.indication_created",
+        "persistence",
+        "RuntimeError",
+    )
+    assert failure.exc_info is None
+    assert SENSITIVE_VALUES[4] not in failure.getMessage()
+    assert SENSITIVE_VALUES[4] not in str(failure.args)
 
 
 @pytest.mark.django_db(transaction=True)
@@ -572,17 +592,21 @@ def test_channel_layer_failure_does_not_abort_clinical_operation_or_log_payload(
     assert MedicationOrder.objects.filter(pk=order.pk).exists()
     assert Notification.objects.count() == 1
     failures = [
-        record.getMessage()
+        record
         for record in caplog.records
         if record.name == "apps.notifications.events"
     ]
     assert len(failures) == 4
     assert all(
-        message.startswith(
-            "Notification event clinical.indication_created "
+        failure.getMessage()
+        == (
+            "Notification failure event=clinical.indication_created "
+            "operation=channel error=ConnectionError"
         )
-        and message.endswith("failed: ConnectionError")
-        for message in failures
+        and failure.args
+        == ("clinical.indication_created", "channel", "ConnectionError")
+        and failure.exc_info is None
+        for failure in failures
     )
     assert SENSITIVE_VALUES[4] not in caplog.text
 
@@ -782,7 +806,10 @@ def test_websocket_rejects_inactive_user_and_user_with_invalid_role(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("query_string", ("", "?ticket=not-a-valid-ticket"))
+@pytest.mark.parametrize(
+    "query_string",
+    ("", "?ticket=not-a-valid-ticket", f"?ticket={'a' * 43}"),
+)
 def test_websocket_rejects_missing_or_unknown_ticket(
     notification_user_factory,
     query_string,
@@ -797,8 +824,9 @@ def test_websocket_rejects_missing_or_unknown_ticket(
             f"/ws/notifications/{query_string}",
             headers=[(b"origin", b"http://localhost:5173")],
         )
-        connected, _ = await communicator.connect()
+        connected, close_code = await communicator.connect()
         assert not connected
+        assert close_code == 4401
 
     async_to_sync(run)()
 
@@ -930,9 +958,18 @@ def test_purge_notifications_retains_recent_rows_and_is_idempotent(
         created_at=now - timedelta(days=29)
     )
     ticket, _ = create_websocket_ticket(user=user)
+    recent_expired_ticket, _ = create_websocket_ticket(
+        user=notification_user_factory(
+            UserRole.ENFERMERIA,
+            username="purge-recent-expired-ticket",
+        ),
+    )
     WebSocketTicket.objects.filter(
         token_hash=hashlib.sha256(ticket.encode("ascii")).hexdigest()
-    ).update(expires_at=now - timedelta(seconds=1))
+    ).update(expires_at=now - timedelta(days=1, seconds=1))
+    WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(recent_expired_ticket.encode("ascii")).hexdigest()
+    ).update(expires_at=now - timedelta(hours=1))
 
     call_command("purge_notifications")
     first_output = capsys.readouterr().out
@@ -942,6 +979,9 @@ def test_purge_notifications_retains_recent_rows_and_is_idempotent(
     assert not Notification.objects.filter(pk=old_notification.pk).exists()
     assert Notification.objects.filter(pk=recent_notification.pk).exists()
     assert not WebSocketTicket.objects.filter(user=user).exists()
+    assert WebSocketTicket.objects.filter(
+        token_hash=hashlib.sha256(recent_expired_ticket.encode("ascii")).hexdigest()
+    ).exists()
     assert "Notificaciones eliminadas: 1" in first_output
     assert "Notificaciones eliminadas: 0" in second_output
 

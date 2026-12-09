@@ -19,7 +19,11 @@ Estos puntos se difieren de forma consciente; no son errores abiertos del sprint
 | Alertas clínicas programadas | Media | Las alertas por dosis atrasadas y signos vitales fuera de rango no forman parte de HU-20. Requieren definir reglas clínicas validadas y un planificador fiable, con trazabilidad y manejo de fallos antes de habilitarlas. | Historia futura; antes de producción si se requieren |
 | Notificaciones fuera de la aplicación | Media | HU-20 solo notifica dentro de la aplicación mediante WebSocket y API. Correo, SMS, móvil u otros canales requieren un diseño separado de privacidad, consentimiento, seguridad y disponibilidad. | Fuera de alcance; reevaluar antes de producción |
 | Preferencias de notificación por usuario | Baja | Los destinatarios se determinan por rol y no existen preferencias individuales de eventos o canales. Añadir preferencias requiere definir valores seguros por defecto y no debe silenciar alertas operativas obligatorias. | Futuro |
-| Límite de conexiones WebSocket entre procesos | Media | El máximo de tres conexiones por usuario se gestiona en el proceso que acepta las conexiones; con varios workers, el límite no es global. Para despliegues multiproceso se requiere coordinación compartida y consumo atómico de cupos. | Antes de escalar a varios workers |
+| Límite de conexiones WebSocket entre procesos | Media | El máximo de tres conexiones por usuario se gestiona en el proceso que acepta las conexiones; con varios workers, el límite no es global. Para despliegues multiproceso se requiere un almacén compartido y actualización atómica de cupos. | Antes de escalar a varios workers |
+| Ticket WebSocket en la URL | Media | El ticket de un solo uso aparece en el query string y podría registrarse en proxies o balanceadores. Usar WSS, redactar el parámetro `ticket` en esos registros y valorar su traslado a un subprotocolo WebSocket compatible. | Antes de producción |
+| Purga de notificaciones y tickets | Media | `purge_notifications` es manual; sin operación programada las notificaciones y tickets pueden acumularse indefinidamente. Programar su ejecución periódica y supervisar su resultado. | Antes de producción |
+| Formato de código de cama en base de datos | Baja | El formato `^[A-Z0-9][A-Z0-9-]{0,19}$` se valida en los servicios, pero no existe una restricción `CHECK` equivalente en la base. Añadirla con una migración después de revisar/corregir códigos históricos. | Migración futura |
+| Advertencias de Daphne y Python 3.14 | Baja | La versión instalada de Daphne usa políticas y configuración del bucle de eventos de asyncio que Python 3.14 marca como deprecadas. Revisar y actualizar Daphne cuando haya una versión compatible que elimine estas advertencias; no ocultarlas globalmente. | Al actualizar Daphne o antes de adoptar Python 3.16 |
 | Reutilización de cama en notificaciones de ficha | Media | Las notificaciones de resultado e indicación enlazan a la ficha por `bed_id`. Si la cama se reutiliza antes de abrir el enlace, la ficha muestra al paciente actual, no necesariamente al relacionado con el evento. El mensaje solo incluye código de cama y no datos personales; revisar una ruta segura de contexto antes de producción. | Revisar antes de producción |
 | Fechas ingenuas en helpers de fecha/hora | Baja | `current_shift_window` y las funciones de tiempo de `nursing` rechazan explícitamente datetimes ingenuos. Auditar los helpers restantes del proyecto y extender la misma regla de forma consistente. | Antes de producción |
 | Eco del resultado en respuesta de carga | Baja | La respuesta de carga devuelve `result_text` al rol laboratorio como confirmación, aunque ese rol no puede consultarlo luego. Valorar quitar el texto de la respuesta y devolver solo estado/identificador. | Antes de producción |
@@ -30,7 +34,8 @@ Estos puntos se difieren de forma consciente; no son errores abiertos del sprint
 
 El proyecto se ejecuta en un entorno de desarrollo local. Antes de un despliegue real hay que cambiar:
 
-- `DEBUG = False`, y definir `ALLOWED_HOSTS` con los dominios reales, desde variables de entorno.
+- Configurar explícitamente `DEBUG = False` y `ALLOWED_HOSTS` con los dominios reales antes de
+  desplegar; los valores actuales son solo para desarrollo.
 - Servir todo por HTTPS: redirección a HTTPS, HSTS y cookies `Secure` (`SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE`).
 - CORS: reemplazar `http://localhost:5173` por los orígenes HTTPS exactos del frontend, sin comodines.
 - Generar una `DJANGO_SECRET_KEY` única por entorno y no reutilizar la de desarrollo.

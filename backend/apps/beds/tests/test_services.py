@@ -11,6 +11,7 @@ from apps.beds.services import (
     change_bed_status,
     create_bed,
     deactivate_bed,
+    update_bed,
     validate_bed_transition,
 )
 from apps.waitlist.choices import DischargeReason
@@ -278,6 +279,55 @@ def test_create_bed_always_uses_available_and_active_defaults(admin_user):
 
     assert bed.status == BedStatus.DISPONIBLE
     assert bed.is_active
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "code",
+    ("", "UCI 01", "-UCI", "UCI_", "UCI/01", "É-01", "A" * 21),
+)
+def test_create_bed_service_rejects_invalid_code_format(admin_user, code):
+    with pytest.raises(ValidationError) as error:
+        create_bed(
+            actor=admin_user,
+            data={"code": code, "ward": "Sala de prueba"},
+        )
+
+    assert "code" in error.value.detail
+    assert not Bed.objects.filter(ward="Sala de prueba").exists()
+
+
+@pytest.mark.django_db
+def test_update_bed_service_validates_changed_code_but_allows_legacy_code_updates(
+    bed_factory,
+):
+    bed = bed_factory()
+    Bed.objects.filter(pk=bed.pk).update(code="OLD CODE")
+
+    with pytest.raises(ValidationError) as error:
+        update_bed(bed_id=bed.pk, data={"code": "NEW CODE"})
+    assert "code" in error.value.detail
+
+    updated = update_bed(
+        bed_id=bed.pk,
+        data={"ward": "Sala actualizada"},
+    )
+    assert updated.ward == "Sala actualizada"
+    assert updated.code == "OLD CODE"
+    assert Bed.objects.get(pk=bed.pk).code == "OLD CODE"
+
+
+@pytest.mark.django_db
+def test_update_bed_service_accepts_normalized_valid_code(bed_factory):
+    bed = bed_factory()
+
+    updated = update_bed(
+        bed_id=bed.pk,
+        data={"code": "  uci-new-01  "},
+    )
+
+    assert updated.code == "UCI-NEW-01"
+    assert Bed.objects.get(pk=bed.pk).code == "UCI-NEW-01"
 
 
 @pytest.mark.django_db
