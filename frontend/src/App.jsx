@@ -20,11 +20,13 @@ import ClinicalAccess from './routes/ClinicalAccess.jsx'
 import LaboratoryAccess from './routes/LaboratoryAccess.jsx'
 import ChecklistAccess from './routes/ChecklistAccess.jsx'
 import HousekeepingAccess from './routes/HousekeepingAccess.jsx'
+import { NotificationsProvider } from './features/notifications/NotificationsContext.jsx'
 import './App.css'
 
 function App() {
   return (
-    <Routes>
+    <NotificationsProvider>
+      <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
         path="/"
@@ -163,7 +165,8 @@ function App() {
         }
       />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </NotificationsProvider>
   )
 }
 

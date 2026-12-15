@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import NotificationCenter from '../notifications/NotificationCenter.jsx'
 import useDialogKeyboardNavigation from './useDialogKeyboardNavigation.js'
 
 const ROLE_LABELS = {
@@ -238,6 +239,7 @@ function BarraLateralIconos() {
           <NavigationIcon name="users" />
         </NavLink>
       )}
+      <NotificationCenter />
       <button
         aria-label="Cerrar sesión"
         className="dashboard-sidebar__logout"
