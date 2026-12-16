@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import { getBed } from '../beds/bedsApi.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
@@ -32,6 +33,7 @@ import {
 const CLINICAL_MANAGE_ROLES = new Set(['administrador', 'medico'])
 const DISCHARGE_ROLES = new Set(['administrador', 'medico', 'enfermeria'])
 const NURSING_RECORD_ROLES = new Set(['enfermeria'])
+const LAB_REFRESH_ROLES = new Set(['administrador', 'medico', 'laboratorio'])
 const REFRESH_INTERVAL_MS = 15_000
 const PATIENT_FIELDS = [
   ['full_name', 'Nombre'],
@@ -102,7 +104,6 @@ function PatientClinicalPage() {
   const [loadError, setLoadError] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
-  const [refreshVersion, setRefreshVersion] = useState(0)
   const [nursingRefreshVersion, setNursingRefreshVersion] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [dialogError, setDialogError] = useState('')
@@ -113,46 +114,61 @@ function PatientClinicalPage() {
   const dialogTrigger = useRef(null)
   const actionInProgress = useRef(false)
   const requestInProgress = useRef(false)
-
-  const refresh = useCallback(() => {
-    setRefreshVersion((version) => version + 1)
-  }, [])
+  const dialogOpenRef = useRef(false)
+  const activeBedIdRef = useRef(bedId)
 
   useEffect(() => {
-    let active = true
-    let requestId = 0
+    activeBedIdRef.current = bedId
+  }, [bedId])
 
-    async function loadProfile() {
-      const currentRequestId = ++requestId
-      try {
-        const [loadedProfile, bedResponse] = await Promise.all([
-          getClinicalBed(bedId),
-          getBed(bedId),
-        ])
-        if (active && currentRequestId === requestId) {
-          setProfile(loadedProfile)
-          setBed(bedResponse.data)
-          setLastUpdatedAt(Date.now())
-          setLoadError('')
-        }
-      } catch (error) {
-        if (active && currentRequestId === requestId) {
-          setLoadError(getLoadError(error))
-        }
-      } finally {
-        if (active && currentRequestId === requestId) {
-          setLoading(false)
-        }
+  const refreshProfile = useCallback(async ({ isCurrent = () => true } = {}) => {
+    const requestedBedId = bedId
+    try {
+      const [loadedProfile, bedResponse] = await Promise.all([
+        getClinicalBed(requestedBedId),
+        getBed(requestedBedId),
+      ])
+      if (isCurrent() && !dialogOpenRef.current
+        && activeBedIdRef.current === requestedBedId) {
+        setProfile(loadedProfile)
+        setBed(bedResponse.data)
+        setLastUpdatedAt(Date.now())
+        setLoadError('')
+      }
+    } catch (error) {
+      if (isCurrent() && !dialogOpenRef.current
+        && activeBedIdRef.current === requestedBedId) {
+        setLoadError(getLoadError(error))
+      }
+    } finally {
+      if (isCurrent() && activeBedIdRef.current === requestedBedId) {
+        setLoading(false)
       }
     }
+  }, [bedId])
+  const requestRefresh = useSignalRefresh({
+    topics: [
+      'beds',
+      ...(CLINICAL_MANAGE_ROLES.has(user.role)
+        || DISCHARGE_ROLES.has(user.role)
+        ? ['clinical']
+        : []),
+      ...(LAB_REFRESH_ROLES.has(user.role) ? ['lab'] : []),
+    ],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshProfile,
+    paused: Boolean(dialog),
+  })
 
-    loadProfile()
-    const intervalId = window.setInterval(loadProfile, REFRESH_INTERVAL_MS)
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
-    }
-  }, [bedId, refreshVersion])
+  useEffect(() => {
+    void requestRefresh()
+    const intervalId = window.setInterval(
+      () => void requestRefresh(),
+      REFRESH_INTERVAL_MS,
+    )
+    return () => window.clearInterval(intervalId)
+  }, [bedId, requestRefresh])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -161,6 +177,7 @@ function PatientClinicalPage() {
 
   function openDialog(type, item, event) {
     dialogTrigger.current = event.currentTarget
+    dialogOpenRef.current = true
     setDialog({ type, item })
     setDialogError('')
     setFieldErrors({})
@@ -178,6 +195,7 @@ function PatientClinicalPage() {
     if (submitting) {
       return
     }
+    dialogOpenRef.current = false
     setDialog(null)
     setDialogError('')
     setFieldErrors({})
@@ -208,6 +226,7 @@ function PatientClinicalPage() {
         await dischargeWaitlistEntry(profile.patient.id, payload.discharge_reason)
       }
       if (dialog.type === 'discharge') {
+        dialogOpenRef.current = false
         setDialog(null)
         navigate('/beds', {
           replace: true,
@@ -216,9 +235,10 @@ function PatientClinicalPage() {
           },
         })
       } else {
+        dialogOpenRef.current = false
         setDialog(null)
         restoreDialogFocus()
-        refresh()
+        void requestRefresh()
         if (dialog.type === 'vitals') {
           setNursingRefreshVersion((version) => version + 1)
         }
@@ -228,7 +248,7 @@ function PatientClinicalPage() {
         setDialogError(
           getWaitlistApiMessage(error, 'No se pudo egresar al paciente.'),
         )
-        refresh()
+        void requestRefresh()
       } else {
         const validation = getClinicalValidationErrors(error)
         setFieldErrors(validation.fieldErrors)
@@ -257,12 +277,12 @@ function PatientClinicalPage() {
     setMarkSeenError('')
     try {
       await markLabResultSeen(requestId)
-      refresh()
+      void requestRefresh()
     } catch (error) {
       setMarkSeenError(
         getClinicalApiMessage(error, 'No se pudo marcar el resultado como visto.'),
       )
-      refresh()
+      void requestRefresh()
     } finally {
       requestInProgress.current = false
       setBusyRequestId(null)
@@ -291,12 +311,15 @@ function PatientClinicalPage() {
       ← Volver
     </Link>
   )
+  const updatedSubtitle = lastUpdatedAt === null
+    ? 'Paciente internado'
+    : `Paciente internado · Actualizado hace ${Math.max(0, Math.floor((now - lastUpdatedAt) / 1000))} s`
 
   return (
     <DashboardPage
       actions={backAction}
       title="Ficha clínica"
-      subtitle="Paciente internado"
+      subtitle={updatedSubtitle}
       updatedAt={lastUpdatedAt}
       now={now}
     >

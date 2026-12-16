@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
   getClinicalApiMessage,
@@ -153,9 +154,10 @@ function MedicationChecklistPage() {
       : 'todas'
   })
   const [loading, setLoading] = useState(true)
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
+  const [now, setNow] = useState(() => Date.now())
   const [errorMessage, setErrorMessage] = useState('')
   const [actionError, setActionError] = useState('')
-  const [refreshVersion, setRefreshVersion] = useState(0)
   const [refreshSequence, setRefreshSequence] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -163,6 +165,7 @@ function MedicationChecklistPage() {
   const filterRef = useRef(null)
   const actionInProgress = useRef(false)
   const restoreFocusAfterRefresh = useRef(false)
+  const dialogOpenRef = useRef(false)
 
   const restoreDialogFocus = useCallback(() => {
     const target = dialogTrigger.current?.isConnected
@@ -174,46 +177,46 @@ function MedicationChecklistPage() {
     }
   }, [])
 
-  useEffect(() => {
-    let active = true
-    let requestInProgress = false
-
-    async function refreshChecklist() {
-      if (requestInProgress) {
-        return
+  const refreshChecklist = useCallback(async ({ isCurrent = () => true } = {}) => {
+    try {
+      const response = await getMedicationChecklist()
+      if (isCurrent() && !dialogOpenRef.current) {
+        setChecklist(response)
+        setLastUpdatedAt(Date.now())
+        setErrorMessage('')
       }
-
-      requestInProgress = true
-      try {
-        const response = await getMedicationChecklist()
-        if (active) {
-          setChecklist(response)
-          setErrorMessage('')
-        }
-      } catch (error) {
-        if (active) {
-          setErrorMessage(getChecklistError(error))
-        }
-      } finally {
-        requestInProgress = false
-        if (active) {
-          setLoading(false)
-          setRefreshSequence((sequence) => sequence + 1)
-        }
+    } catch (error) {
+      if (isCurrent() && !dialogOpenRef.current) {
+        setErrorMessage(getChecklistError(error))
+      }
+    } finally {
+      if (isCurrent() && !dialogOpenRef.current) {
+        setLoading(false)
+        setRefreshSequence((sequence) => sequence + 1)
       }
     }
+  }, [])
+  const requestRefresh = useSignalRefresh({
+    topics: ['clinical'],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshChecklist,
+    paused: Boolean(dialog),
+  })
 
-    refreshChecklist()
+  useEffect(() => {
+    void requestRefresh()
     const intervalId = window.setInterval(
-      refreshChecklist,
+      () => void requestRefresh(),
       REFRESH_INTERVAL_MS,
     )
+    return () => window.clearInterval(intervalId)
+  }, [requestRefresh])
 
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
-    }
-  }, [refreshVersion])
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(intervalId)
+  }, [])
 
   useEffect(() => {
     if (!restoreFocusAfterRefresh.current) {
@@ -244,9 +247,13 @@ function MedicationChecklistPage() {
   const shiftSchedule = checklist
     ? `${formatChecklistTime(checklist.shift_start)} a ${formatChecklistTime(checklist.shift_end)}${shift === 'noche' ? ' (día siguiente)' : ''}`
     : ''
+  const updatedSubtitle = lastUpdatedAt === null
+    ? 'Consulta de dosis por turno'
+    : `Consulta de dosis por turno · Actualizado hace ${Math.max(0, Math.floor((now - lastUpdatedAt) / 1000))} s`
 
   function openDialog(type, dose, event) {
     dialogTrigger.current = event.currentTarget
+    dialogOpenRef.current = true
     setDialog({ type, dose })
     setActionError('')
   }
@@ -255,6 +262,7 @@ function MedicationChecklistPage() {
     if (submitting) {
       return
     }
+    dialogOpenRef.current = false
     setDialog(null)
     window.requestAnimationFrame(restoreDialogFocus)
   }
@@ -282,16 +290,19 @@ function MedicationChecklistPage() {
     } finally {
       actionInProgress.current = false
       setSubmitting(false)
+      dialogOpenRef.current = false
       setDialog(null)
       restoreFocusAfterRefresh.current = true
-      setRefreshVersion((version) => version + 1)
+      void requestRefresh()
     }
   }
 
   return (
     <DashboardPage
-      subtitle="Consulta de dosis por turno"
+      now={now}
+      subtitle={updatedSubtitle}
       title="Checklist"
+      updatedAt={lastUpdatedAt}
     >
       {errorMessage && (
         <p className="message message-error" role="alert">

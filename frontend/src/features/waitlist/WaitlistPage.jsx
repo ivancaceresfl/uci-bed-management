@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import {
   getBedApiMessage,
   getBedsForAssignment,
@@ -118,7 +119,6 @@ function WaitlistPage() {
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
   const [errorMessage, setErrorMessage] = useState('')
-  const [refreshVersion, setRefreshVersion] = useState(0)
   const [actionDialog, setActionDialog] = useState(null)
   const [actionError, setActionError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -132,21 +132,20 @@ function WaitlistPage() {
   const registerButton = useRef(null)
   const actionDialogRef = useRef(false)
 
-  useEffect(() => {
-    let active = true
-    let requestId = 0
-
-    async function refreshEntries() {
-      const currentRequestId = ++requestId
+  const refreshWaitlist = useCallback(async ({
+    topics,
+    isCurrent = () => true,
+  } = {}) => {
+    if (!topics || topics.includes('waitlist')) {
       try {
         const loadedEntries = await getWaitlistEntries(statusFilter)
-        if (active && currentRequestId === requestId && !actionDialogRef.current) {
+        if (isCurrent() && !actionDialogRef.current) {
           setEntries(loadedEntries)
           setLastUpdatedAt(Date.now())
           setErrorMessage('')
         }
       } catch (error) {
-        if (active && currentRequestId === requestId && !actionDialogRef.current) {
+        if (isCurrent() && !actionDialogRef.current) {
           setErrorMessage(
             getWaitlistApiMessage(
               error,
@@ -157,17 +156,43 @@ function WaitlistPage() {
       }
     }
 
-    refreshEntries()
+    if (topics?.includes('beds') && !actionDialogRef.current) {
+      const currentRequestId = ++bedRequestId.current
+      try {
+        const beds = await getBedsForAssignment()
+        if (isCurrent() && currentRequestId === bedRequestId.current) {
+          setAssignableBeds(
+            beds.filter((bed) => (
+              bed.is_active === true && bed.status === 'disponible'
+            )),
+          )
+          setBedsError('')
+          setLastUpdatedAt(Date.now())
+        }
+      } catch (error) {
+        if (isCurrent() && currentRequestId === bedRequestId.current) {
+          setBedsError(getBedApiMessage(error, 'No se pudieron cargar las camas.'))
+        }
+      }
+    }
+  }, [statusFilter])
+  const requestRefresh = useSignalRefresh({
+    topics: ['waitlist', 'beds'],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshWaitlist,
+    paused: Boolean(actionDialog),
+  })
+
+  useEffect(() => {
+    void requestRefresh()
     const intervalId = window.setInterval(
-      refreshEntries,
+      () => void requestRefresh(),
       WAITLIST_REFRESH_INTERVAL_MS,
     )
 
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
-    }
-  }, [statusFilter, refreshVersion])
+    return () => window.clearInterval(intervalId)
+  }, [requestRefresh, statusFilter])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -175,6 +200,9 @@ function WaitlistPage() {
   }, [])
 
   const loading = entries === null && !errorMessage
+  const updatedSubtitle = lastUpdatedAt === null
+    ? 'Cola priorizada por el servidor'
+    : `Cola priorizada por el servidor · Actualizado hace ${Math.max(0, Math.floor((now - lastUpdatedAt) / 1000))} s`
   const hasDischargedBy = entries?.some((entry) => (
     Object.prototype.hasOwnProperty.call(entry, 'discharged_by')
   )) ?? false
@@ -237,7 +265,7 @@ function WaitlistPage() {
   }
 
   function refreshAfterMutation() {
-    setRefreshVersion((version) => version + 1)
+    void requestRefresh(['waitlist'])
     window.dispatchEvent(new Event(WAITLIST_UPDATED_EVENT))
   }
 
@@ -310,7 +338,7 @@ function WaitlistPage() {
         </button>
       )}
       now={now}
-      subtitle="Cola priorizada por el servidor"
+      subtitle={updatedSubtitle}
       title="Lista de espera"
       updatedAt={lastUpdatedAt}
     >
