@@ -63,31 +63,31 @@ en 4A.
   diseño adaptable; usar refresco periódico en 4A, sin WebSockets.
 
 ### Entrega 4B — Backend
-- [ ] S4-22 Crear `apps/notifications` con notificaciones, lecturas y tickets WebSocket de un solo
+- [x] S4-22 Crear `apps/notifications` con notificaciones, lecturas y tickets WebSocket de un solo
   uso; incluir una migración inicial con restricciones para eventos, roles y mensajes válidos.
-- [ ] S4-23 Exponer listado de las últimas 50 notificaciones con contador de no leídas y acciones
+- [x] S4-23 Exponer listado de las últimas 50 notificaciones con contador de no leídas y acciones
   para marcar una o todas como leídas; autenticar a los seis roles y purgar registros con más de
   30 días mediante un comando manual idempotente.
-- [ ] S4-24 Registrar en `NotificationsConfig.ready()` los manejadores del emisor común; añadir
+- [x] S4-24 Registrar en `NotificationsConfig.ready()` los manejadores del emisor común; añadir
   emisiones faltantes en laboratorio, clínica y waitlist sin importar notifications desde esas apps.
   Centralizar plantillas fijas y mantener separados avisos persistidos y señales efímeras de
   actualización.
-- [ ] S4-25 Persistir avisos y enviar ambos tipos de mensaje únicamente después del commit. Aislar
+- [x] S4-25 Persistir avisos y enviar ambos tipos de mensaje únicamente después del commit. Aislar
   fallos de persistencia, Redis y manejadores sin datos personales y sin afectar la operación clínica.
-- [ ] S4-26 Configurar Daphne, ASGI, Channels y Redis por entorno; autenticar WebSockets con tickets
+- [x] S4-26 Configurar Daphne, ASGI, Channels y Redis por entorno; autenticar WebSockets con tickets
   cuyo hash se consume atómicamente, validar origen exacto, revalidar usuario/rol cada cinco minutos,
   limitar conexiones a 30 minutos y mantener como máximo tres por usuario.
-- [ ] S4-27 Probar roles, origen, tickets vencidos/reutilizados y concurrentes, límites de conexión,
+- [x] S4-27 Probar roles, origen, tickets vencidos/reutilizados y concurrentes, límites de conexión,
   grupos y payloads serializados, callbacks commit/rollback, fallos aislados, endpoints y registro
   de manejadores. Probar consumers con utilidades síncronas de Channels, sin pytest-asyncio.
 
 ### Entrega 4B — Frontend
-- [ ] S4-28 Añadir campana, contador de no leídas, panel y marcado como leído; obtener un ticket por
+- [x] S4-28 Añadir campana, contador de no leídas, panel y marcado como leído; obtener un ticket por
   API autenticada, conectar por WebSocket, anunciar mensajes con `aria-live` y reconectar con espera
   creciente.
-- [ ] S4-29 Actualizar camas, lista de espera, ficha clínica y bandejas al recibir señales de los
+- [x] S4-29 Actualizar camas, lista de espera, ficha clínica y bandejas al recibir señales de los
   temas permitidos; conservar consulta periódica como fallback y evitar recargas completas.
-- [ ] S4-30 Verificar accesibilidad, navegación por destino, privacidad, desconexión, eventos
+- [x] S4-30 Verificar accesibilidad, navegación por destino, privacidad, desconexión, eventos
   duplicados/fuera de orden y recuperación mediante las APIs REST.
 
 ## Criterios de aceptación — Entrega 4A
