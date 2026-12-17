@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from apps.beds.choices import BedStatus
 from apps.beds.models import Bed, BedStatusLog, normalize_bed_code
-from apps.beds.services import allowed_transitions_for, create_bed
+from apps.beds.services import allowed_transitions_for, create_bed, update_bed
 from apps.waitlist.permissions import WAITLIST_READ_ROLES
 
 
@@ -87,6 +87,12 @@ class BedWriteSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         return create_bed(
             actor=self.context["request"].user,
+            data=validated_data,
+        )
+
+    def update(self, instance, validated_data):
+        return update_bed(
+            bed_id=instance.pk,
             data=validated_data,
         )
 

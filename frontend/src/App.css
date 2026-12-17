@@ -187,6 +187,7 @@
 .dashboard-sidebar {
   position: sticky;
   top: 0;
+  z-index: var(--z-sidebar);
   display: flex;
   flex: 0 0 var(--sidebar-width);
   flex-direction: column;
@@ -236,7 +237,164 @@
   color: var(--text-on-accent);
 }
 
+.notification-center {
+  position: relative;
+  flex: 0 0 var(--size-touch-target);
+}
+
+.notification-center__trigger,
+.notification-center__close {
+  display: grid;
+  min-width: var(--size-touch-target);
+  min-height: var(--size-touch-target);
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-button);
+  background: var(--sidebar-item-background);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.notification-center__trigger {
+  position: relative;
+  width: var(--size-touch-target);
+}
+
+.notification-center__trigger:hover,
+.notification-center__close:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.notification-center__badge {
+  position: absolute;
+  top: -4px;
+  right: -5px;
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  padding: 0 4px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-pill);
+  background: var(--status-danger);
+  color: var(--text-primary);
+  font-size: var(--font-size-caption);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.notification-center__panel {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px;
+  background: var(--surface-solid);
+  box-shadow: var(--modal-shadow);
+}
+
+.notification-center__header,
+.notification-center__item-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-center__header h2 {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+
+.notification-center__connection {
+  margin: 6px 0 0;
+  color: var(--text-tertiary);
+  font-size: var(--font-size-subtitle);
+}
+
+.notification-center__close {
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.notification-center__retry,
+.notification-center__mark-all {
+  min-height: var(--size-touch-target);
+}
+
+.notification-center__list {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.notification-center__item {
+  display: grid;
+  width: 100%;
+  min-height: var(--size-touch-target);
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-control);
+  background: var(--surface-glass);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.notification-center__item:hover {
+  background: var(--surface-hover);
+}
+
+.notification-center__item.is-unread {
+  border-inline-start: 3px solid var(--focus-ring);
+}
+
+.notification-center__item-heading {
+  align-items: center;
+}
+
+.notification-center__item-heading strong {
+  color: var(--text-primary);
+}
+
+.notification-center__read-state,
+.notification-center__time {
+  color: var(--text-tertiary);
+  font-size: var(--font-size-caption);
+}
+
+.notification-center__message {
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.notification-center__bed-code {
+  color: var(--text-secondary);
+  font-size: var(--font-size-subtitle);
+  font-weight: 600;
+}
+
+.notification-center__state {
+  margin: 4px 0;
+  color: var(--text-tertiary);
+}
+
 .dashboard-content {
+  z-index: var(--z-content);
   flex: 1;
   min-width: 0;
   padding: 24px 28px 32px;
@@ -729,7 +887,7 @@
 .bed-dialog-backdrop,
 .dialog-backdrop {
   position: fixed;
-  z-index: 10;
+  z-index: var(--z-dialog);
   inset: 0;
   display: grid;
   place-items: center;
@@ -1512,6 +1670,10 @@
 }
 
 @media (max-width: 640px) {
+  .notification-center__panel {
+    padding: 14px;
+  }
+
   .dashboard-content {
     padding: 20px 16px 28px;
   }

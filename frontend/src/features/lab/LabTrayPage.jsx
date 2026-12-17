@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import { DashboardPage } from '../beds/DashboardChrome.jsx'
 import {
   getClinicalApiMessage,
@@ -15,6 +17,7 @@ import {
 } from '../clinical/clinicalPresentation.js'
 
 const REFRESH_INTERVAL_MS = 15_000
+const LAB_REFRESH_ROLES = new Set(['administrador', 'medico', 'laboratorio'])
 const STATUS_FILTERS = [
   { value: 'todas', label: 'Todas' },
   { value: 'pendiente', label: 'Pendientes' },
@@ -47,13 +50,13 @@ function getTrayError(error) {
 }
 
 function LabTrayPage() {
+  const { user } = useAuth()
   const [requests, setRequests] = useState(null)
   const [statusFilter, setStatusFilter] = useState('todas')
   const [loading, setLoading] = useState(true)
   const [errorMessage, setErrorMessage] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
-  const [refreshVersion, setRefreshVersion] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [dialogError, setDialogError] = useState('')
   const [fieldErrors, setFieldErrors] = useState({})
@@ -62,38 +65,42 @@ function LabTrayPage() {
   const dialogTrigger = useRef(null)
   const filterRef = useRef(null)
   const actionInProgress = useRef(false)
+  const dialogOpenRef = useRef(false)
 
-  useEffect(() => {
-    let active = true
-    let requestId = 0
-
-    async function refreshTray() {
-      const currentRequestId = ++requestId
-      try {
-        const tray = await getLabTray()
-        if (active && currentRequestId === requestId) {
-          setRequests(tray)
-          setLastUpdatedAt(Date.now())
-          setErrorMessage('')
-        }
-      } catch (error) {
-        if (active && currentRequestId === requestId) {
-          setErrorMessage(getTrayError(error))
-        }
-      } finally {
-        if (active && currentRequestId === requestId) {
-          setLoading(false)
-        }
+  const refreshTray = useCallback(async ({ isCurrent = () => true } = {}) => {
+    try {
+      const tray = await getLabTray()
+      if (isCurrent() && !dialogOpenRef.current) {
+        setRequests(tray)
+        setLastUpdatedAt(Date.now())
+        setErrorMessage('')
+      }
+    } catch (error) {
+      if (isCurrent() && !dialogOpenRef.current) {
+        setErrorMessage(getTrayError(error))
+      }
+    } finally {
+      if (isCurrent() && !dialogOpenRef.current) {
+        setLoading(false)
       }
     }
+  }, [])
+  const requestRefresh = useSignalRefresh({
+    topics: LAB_REFRESH_ROLES.has(user.role) ? ['lab'] : [],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshTray,
+    paused: Boolean(dialog),
+  })
 
-    refreshTray()
-    const intervalId = window.setInterval(refreshTray, REFRESH_INTERVAL_MS)
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
-    }
-  }, [refreshVersion])
+  useEffect(() => {
+    void requestRefresh()
+    const intervalId = window.setInterval(
+      () => void requestRefresh(),
+      REFRESH_INTERVAL_MS,
+    )
+    return () => window.clearInterval(intervalId)
+  }, [requestRefresh])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -112,6 +119,7 @@ function LabTrayPage() {
 
   function openDialog(type, request, event) {
     dialogTrigger.current = event.currentTarget
+    dialogOpenRef.current = true
     setDialog({ type, request })
     setDialogError('')
     setFieldErrors({})
@@ -130,6 +138,7 @@ function LabTrayPage() {
     if (submitting) {
       return
     }
+    dialogOpenRef.current = false
     setDialog(null)
     setDialogError('')
     setFieldErrors({})
@@ -152,6 +161,7 @@ function LabTrayPage() {
       } else {
         await recordLabResult(dialog.request.id, payload.result_text)
       }
+      dialogOpenRef.current = false
       setDialog(null)
       dialogTrigger.current = null
       restoreFocus()
@@ -166,7 +176,7 @@ function LabTrayPage() {
       actionInProgress.current = false
       setSubmitting(false)
       setBusyRequestId(null)
-      setRefreshVersion((version) => version + 1)
+      void requestRefresh()
     }
   }
 

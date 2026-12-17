@@ -8,7 +8,7 @@ from apps.core.models import BaseModel
 
 
 def normalize_bed_code(value):
-    return "".join(value.split()).upper()
+    return value.strip().upper()
 
 
 class Bed(BaseModel):
@@ -36,7 +36,13 @@ class Bed(BaseModel):
         )
 
     def save(self, *args, **kwargs):
-        if self.code:
+        update_fields = kwargs.get("update_fields")
+        writes_code = (
+            self._state.adding
+            or update_fields is None
+            or "code" in update_fields
+        )
+        if self.code and writes_code:
             self.code = normalize_bed_code(self.code)
         if self.ward:
             self.ward = self.ward.strip()

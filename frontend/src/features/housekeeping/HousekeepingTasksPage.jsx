@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import { ConfirmationDialog, DashboardPage } from '../beds/DashboardChrome.jsx'
 import { getBedStatusColor } from '../beds/bedPresentation.js'
 import ClinicalActionDialog from '../clinical/ClinicalActionDialog.jsx'
@@ -66,7 +67,6 @@ function HousekeepingTasksPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [lastUpdatedAt, setLastUpdatedAt] = useState(null)
   const [now, setNow] = useState(() => Date.now())
-  const [refreshVersion, setRefreshVersion] = useState(0)
   const [refreshCompletion, setRefreshCompletion] = useState(0)
   const [dialog, setDialog] = useState(null)
   const [dialogError, setDialogError] = useState('')
@@ -79,55 +79,51 @@ function HousekeepingTasksPage() {
   const allowRefreshDuringDialog = useRef(false)
   const actionInProgress = useRef(false)
 
-  useEffect(() => {
-    let active = true
-    let requestId = 0
-
-    async function refreshTasks() {
-      const currentRequestId = ++requestId
-      const actionRefresh = allowRefreshDuringDialog.current
-      try {
-        const loadedTasks = await getBedTasks({
-          status: statusFilter === 'finalizada' ? 'finalizada' : undefined,
-        })
-        if (active && currentRequestId === requestId
-          && (!dialogOpen.current || actionRefresh)) {
-          setTasks(loadedTasks)
-          setLastUpdatedAt(Date.now())
-          if (!dialogOpen.current) {
-            setErrorMessage('')
-          }
-        }
-      } catch (error) {
-        if (active && currentRequestId === requestId && !dialogOpen.current) {
-          setErrorMessage(
-            getHousekeepingApiMessage(error, 'No se pudo cargar la bandeja de tareas.'),
-          )
-        }
-      } finally {
-        if (active && currentRequestId === requestId
-          && (!dialogOpen.current || actionRefresh)) {
-          setLoading(false)
-          setRefreshCompletion((version) => version + 1)
-          if (actionRefresh) {
-            allowRefreshDuringDialog.current = false
-          }
+  const refreshTasks = useCallback(async ({ isCurrent = () => true } = {}) => {
+    const actionRefresh = allowRefreshDuringDialog.current
+    try {
+      const loadedTasks = await getBedTasks({
+        status: statusFilter === 'finalizada' ? 'finalizada' : undefined,
+      })
+      if (isCurrent() && (!dialogOpen.current || actionRefresh)) {
+        setTasks(loadedTasks)
+        setLastUpdatedAt(Date.now())
+        if (isCurrent() && !dialogOpen.current) {
+          setErrorMessage('')
         }
       }
-    }
-
-    refreshTasks()
-    const intervalId = window.setInterval(() => {
+    } catch (error) {
       if (!dialogOpen.current) {
-        refreshTasks()
+        setErrorMessage(
+          getHousekeepingApiMessage(error, 'No se pudo cargar la bandeja de tareas.'),
+        )
       }
-    }, REFRESH_INTERVAL_MS)
-
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
+    } finally {
+      if (isCurrent() && (!dialogOpen.current || actionRefresh)) {
+        setLoading(false)
+        setRefreshCompletion((version) => version + 1)
+        if (actionRefresh) {
+          allowRefreshDuringDialog.current = false
+        }
+      }
     }
-  }, [statusFilter, refreshVersion])
+  }, [statusFilter])
+  const requestRefresh = useSignalRefresh({
+    topics: ['tasks', 'beds'],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshTasks,
+    paused: Boolean(dialog),
+  })
+
+  useEffect(() => {
+    void requestRefresh()
+    const intervalId = window.setInterval(
+      () => void requestRefresh(),
+      REFRESH_INTERVAL_MS,
+    )
+    return () => window.clearInterval(intervalId)
+  }, [requestRefresh, statusFilter])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -172,7 +168,7 @@ function HousekeepingTasksPage() {
     restoreFocusAfterRefresh.current = true
     setDialog(null)
     setDialogError('')
-    setRefreshVersion((version) => version + 1)
+    void requestRefresh()
   }
 
   async function submitAction(payload = {}) {
@@ -195,13 +191,13 @@ function HousekeepingTasksPage() {
       dialogOpen.current = false
       restoreFocusAfterRefresh.current = true
       setDialog(null)
-      setRefreshVersion((version) => version + 1)
+      void requestRefresh()
     } catch (error) {
       setDialogError(
         getHousekeepingApiMessage(error, 'No se pudo completar la acción.'),
       )
       allowRefreshDuringDialog.current = true
-      setRefreshVersion((version) => version + 1)
+      void requestRefresh()
     } finally {
       actionInProgress.current = false
       setSubmitting(false)

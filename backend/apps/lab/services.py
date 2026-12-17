@@ -4,6 +4,7 @@ from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from apps.accounts.choices import UserRole
+from apps.core.events import emit_event
 from apps.lab.choices import (
     LabEventType,
     LabExam,
@@ -64,6 +65,15 @@ def create_lab_request(*, actor, entry_id, exam, priority, notes=""):
         requested_by=actor,
     )
     _write_event(request=request, actor=actor, event_type=LabEventType.CREADA)
+    bed = entry.assigned_bed
+    emit_event(
+        "lab.request_created",
+        {
+            "bed_id": entry.assigned_bed_id,
+            "bed_code": bed.code,
+            "priority": request.priority,
+        },
+    )
     return request
 
 
@@ -141,6 +151,14 @@ def record_lab_result(*, request_id, actor, result_text):
         request=lab_request,
         actor=actor,
         event_type=LabEventType.RESULTADO_CARGADO,
+    )
+    bed = lab_request.entry.assigned_bed
+    emit_event(
+        "lab.result_recorded",
+        {
+            "bed_id": lab_request.entry.assigned_bed_id,
+            "bed_code": bed.code,
+        },
     )
     return lab_request
 

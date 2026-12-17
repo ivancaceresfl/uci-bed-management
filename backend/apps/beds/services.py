@@ -1,3 +1,5 @@
+import re
+
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -43,6 +45,18 @@ DEACTIVATABLE_STATUSES = frozenset(
 )
 _active_patient_guard = None
 _bed_status_handler = None
+BED_CODE_PATTERN = re.compile(r"[A-Z0-9][A-Z0-9-]{0,19}\Z")
+
+
+def _validated_bed_code(value):
+    if not isinstance(value, str):
+        raise ValidationError({"code": "El código debe ser texto."})
+    normalized = normalize_bed_code(value)
+    if not BED_CODE_PATTERN.fullmatch(normalized):
+        raise ValidationError(
+            {"code": "Use hasta 20 caracteres: letras, números y guiones."}
+        )
+    return normalized
 
 
 def register_active_patient_guard(guard):
@@ -111,7 +125,7 @@ def create_bed(*, actor, data):
             }
         )
     if "code" in normalized_data:
-        normalized_data["code"] = normalize_bed_code(normalized_data["code"])
+        normalized_data["code"] = _validated_bed_code(normalized_data["code"])
     if "ward" in normalized_data:
         normalized_data["ward"] = normalized_data["ward"].strip()
     bed = Bed.objects.create(
@@ -125,6 +139,38 @@ def create_bed(*, actor, data):
         new_status=bed.status,
         changed_by=actor,
     )
+    return bed
+
+
+@transaction.atomic
+def update_bed(*, bed_id, data):
+    normalized_data = dict(data)
+    forbidden_fields = {"status", "is_active"}.intersection(normalized_data)
+    if forbidden_fields:
+        raise ValidationError(
+            {
+                field: "Este campo solo puede modificarse mediante su acción específica."
+                for field in sorted(forbidden_fields)
+            }
+        )
+
+    bed = get_object_or_404(Bed.objects.select_for_update(), pk=bed_id)
+    if "code" in normalized_data:
+        if not isinstance(normalized_data["code"], str):
+            raise ValidationError({"code": "El código debe ser texto."})
+        new_code = normalize_bed_code(normalized_data["code"])
+        if new_code != bed.code:
+            new_code = _validated_bed_code(new_code)
+        normalized_data["code"] = new_code
+    if "ward" in normalized_data:
+        normalized_data["ward"] = normalized_data["ward"].strip()
+        if not normalized_data["ward"]:
+            raise ValidationError({"ward": "La sala es obligatoria."})
+
+    if normalized_data:
+        for field, value in normalized_data.items():
+            setattr(bed, field, value)
+        bed.save(update_fields=(*normalized_data, "updated_at"))
     return bed
 
 

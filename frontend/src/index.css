@@ -23,6 +23,10 @@
   --size-touch-target: 44px;
   --sidebar-width: 72px;
   --sidebar-icon-size: 44px;
+  --z-content: auto;
+  --z-sidebar: 20;
+  --z-popover: 30;
+  --z-dialog: 40;
   --page-background: #080d18;
   --page-glow-blue: #1b2e5a;
   --page-glow-teal: #0f3b4a;

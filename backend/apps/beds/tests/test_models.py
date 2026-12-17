@@ -8,7 +8,7 @@ from apps.beds.models import Bed, BedStatusLog
 
 @pytest.mark.django_db
 def test_bed_normalizes_code_and_ward_and_defaults_to_available(bed_factory):
-    bed = bed_factory(code="  uci - 01  ", ward="  Sala A  ")
+    bed = bed_factory(code="  uci-01  ", ward="  Sala A  ")
 
     assert bed.code == "UCI-01"
     assert bed.ward == "Sala A"

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth.js'
+import useSignalRefresh from '../notifications/useSignalRefresh.js'
 import BedStatusDialog from './BedStatusDialog.jsx'
 import {
   changeBedStatus,
@@ -22,7 +23,6 @@ import {
   getWaitlistApiMessage,
   getWaitlistEntries,
   WAITLIST_READ_ROLES,
-  WAITLIST_REFRESH_INTERVAL_MS,
   WAITLIST_UPDATED_EVENT,
 } from '../waitlist/waitlistApi.js'
 import { getSeverityLabel } from '../waitlist/waitlistPresentation.js'
@@ -111,86 +111,92 @@ function BedsPage() {
   const [selectedTransition, setSelectedTransition] = useState(null)
   const [statusError, setStatusError] = useState('')
   const [submittingStatus, setSubmittingStatus] = useState(false)
-  const [refreshVersion, setRefreshVersion] = useState(0)
+  const transitionDialogOpen = useRef(false)
+  const refreshDashboard = useCallback(async ({
+    topics,
+    isCurrent = () => true,
+  } = {}) => {
+    const shouldLoadBeds = !topics || topics.includes('beds')
+    const shouldLoadWaitlist = EMPTY_WAITLIST_ROLES.has(user.role)
+      && (!topics || topics.includes('waitlist'))
+    const requests = []
 
-  useEffect(() => {
-    let active = true
-    let requestId = 0
-
-    function refreshBeds() {
-      const currentRequestId = ++requestId
-      getActiveBeds()
-        .then((loadedBeds) => {
-          if (active && currentRequestId === requestId) {
+    if (shouldLoadBeds) {
+      requests.push(
+        getActiveBeds()
+          .then((loadedBeds) => {
+            if (!isCurrent() || transitionDialogOpen.current) {
+              return
+            }
             setBeds(loadedBeds)
             setLastUpdatedAt(Date.now())
             setErrorMessage('')
-          }
-        })
-        .catch((error) => {
-          if (active && currentRequestId === requestId) {
+          })
+          .catch((error) => {
+            if (!isCurrent() || transitionDialogOpen.current) {
+              return
+            }
             setErrorMessage(
               getBedApiMessage(error, 'No se pudo cargar el tablero de camas.'),
             )
-          }
-        })
+          }),
+      )
     }
 
-    refreshBeds()
-    const intervalId = window.setInterval(
-      refreshBeds,
-      REFRESH_INTERVAL_MS,
-    )
-    window.addEventListener(WAITLIST_UPDATED_EVENT, refreshBeds)
-
-    return () => {
-      active = false
-      window.clearInterval(intervalId)
-      window.removeEventListener(WAITLIST_UPDATED_EVENT, refreshBeds)
+    if (shouldLoadWaitlist) {
+      requests.push(
+        getWaitlistEntries('en_espera')
+          .then((entries) => {
+            if (!isCurrent() || transitionDialogOpen.current) {
+              return
+            }
+            setWaitingCount(entries.length)
+            setWaitlistError('')
+            setLastUpdatedAt(Date.now())
+          })
+          .catch((error) => {
+            if (!isCurrent() || transitionDialogOpen.current) {
+              return
+            }
+            setWaitlistError(
+              getWaitlistApiMessage(
+                error,
+                'No se pudo cargar el indicador de lista de espera.',
+              ),
+            )
+          }),
+      )
     }
-  }, [refreshVersion])
+
+    await Promise.all(requests)
+  }, [user.role])
+  const requestRefresh = useSignalRefresh({
+    topics: [
+      'beds',
+      ...(EMPTY_WAITLIST_ROLES.has(user.role) ? ['waitlist'] : []),
+    ],
+    userId: user.id,
+    userRole: user.role,
+    refresh: refreshDashboard,
+    paused: Boolean(selectedTransition),
+  })
 
   useEffect(() => {
-    if (!EMPTY_WAITLIST_ROLES.has(user.role)) {
-      return undefined
-    }
-
-    let active = true
-    let requestId = 0
-
-    async function refreshWaitingCount() {
-      const currentRequestId = ++requestId
-      try {
-        const entries = await getWaitlistEntries('en_espera')
-        if (active && currentRequestId === requestId) {
-          setWaitingCount(entries.length)
-          setWaitlistError('')
-        }
-      } catch (error) {
-        if (active && currentRequestId === requestId) {
-          setWaitlistError(
-            getWaitlistApiMessage(
-              error,
-              'No se pudo cargar el indicador de lista de espera.',
-            ),
-          )
-        }
-      }
-    }
-
-    refreshWaitingCount()
+    void requestRefresh()
     const intervalId = window.setInterval(
-      refreshWaitingCount,
-      WAITLIST_REFRESH_INTERVAL_MS,
+      () => void requestRefresh(),
+      REFRESH_INTERVAL_MS,
     )
-    window.addEventListener(WAITLIST_UPDATED_EVENT, refreshWaitingCount)
+    const handleWaitlistUpdate = () => {
+      void requestRefresh(['waitlist'])
+    }
+    window.addEventListener(WAITLIST_UPDATED_EVENT, handleWaitlistUpdate)
 
     return () => {
-      active = false
       window.clearInterval(intervalId)
-      window.removeEventListener(WAITLIST_UPDATED_EVENT, refreshWaitingCount)
+      window.removeEventListener(WAITLIST_UPDATED_EVENT, handleWaitlistUpdate)
     }
-  }, [user.role])
+  }, [requestRefresh])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => setNow(Date.now()), 1000)
@@ -223,9 +229,13 @@ function BedsPage() {
   const cleaningCount = activeBeds.filter(
     (bed) => bed.status === 'en_limpieza',
   ).length
+  const updatedSubtitle = lastUpdatedAt === null
+    ? 'Gestión operativa UCI'
+    : `Actualizado hace ${Math.max(0, Math.floor((now - lastUpdatedAt) / 1000))} s`
 
   function handleChooseTransition(bed, toStatus) {
     setStatusError('')
+    transitionDialogOpen.current = true
     setSelectedTransition({
       bed: { ...bed, statusLabel: getBedStatusLabel(bed.status) },
       toStatus,
@@ -246,12 +256,13 @@ function BedsPage() {
         comment,
       )
       setSelectedTransition(null)
+      transitionDialogOpen.current = false
     } catch (error) {
       setStatusError(
         getBedApiMessage(error, 'No se pudo cambiar el estado de la cama.'),
       )
     } finally {
-      setRefreshVersion((version) => version + 1)
+      void requestRefresh()
       setSubmittingStatus(false)
     }
   }
@@ -261,6 +272,7 @@ function BedsPage() {
       now={now}
       onSearchChange={setSearchTerm}
       searchTerm={searchTerm}
+      subtitle={updatedSubtitle}
       showManageBeds={user.role === 'administrador'}
       showBedTools
       title="Tablero de camas"
@@ -353,6 +365,7 @@ function BedsPage() {
             errorMessage={statusError}
             onCancel={() => {
               if (!submittingStatus) {
+                transitionDialogOpen.current = false
                 setSelectedTransition(null)
               }
             }}
