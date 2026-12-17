@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useNotifications } from './notificationsContext.js'
 
@@ -96,6 +103,25 @@ function BellIcon() {
   )
 }
 
+function getPanelPosition(trigger, panel) {
+  const triggerBounds = trigger.getBoundingClientRect()
+  const panelBounds = panel.getBoundingClientRect()
+  const margin = 12
+  const maxLeft = Math.max(
+    margin,
+    window.innerWidth - panelBounds.width - margin,
+  )
+  const maxTop = Math.max(
+    margin,
+    window.innerHeight - panelBounds.height - margin,
+  )
+
+  return {
+    left: Math.min(Math.max(triggerBounds.right + margin, margin), maxLeft),
+    top: Math.min(Math.max(triggerBounds.top, margin), maxTop),
+  }
+}
+
 export default function NotificationCenter() {
   const navigate = useNavigate()
   const {
@@ -110,19 +136,14 @@ export default function NotificationCenter() {
     unreadCount,
   } = useNotifications()
   const [open, setOpen] = useState(false)
+  const [panelPosition, setPanelPosition] = useState({ left: 12, top: 12 })
   const [actionError, setActionError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const triggerRef = useRef(null)
   const panelRef = useRef(null)
   const closeRef = useRef(null)
 
-  useEffect(() => {
-    if (open) {
-      closeRef.current?.focus()
-    }
-  }, [open])
-
-  function closePanel() {
+  const closePanel = useCallback(() => {
     setOpen(false)
     window.requestAnimationFrame(() => {
       const currentTrigger = triggerRef.current
@@ -131,7 +152,63 @@ export default function NotificationCenter() {
         : document.querySelector('.notification-center__trigger')
       trigger?.focus()
     })
-  }
+  }, [])
+
+  useEffect(() => {
+    if (open) {
+      closeRef.current?.focus()
+    }
+  }, [open])
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return undefined
+    }
+
+    function updatePanelPosition() {
+      if (!triggerRef.current || !panelRef.current) {
+        return
+      }
+
+      const nextPosition = getPanelPosition(
+        triggerRef.current,
+        panelRef.current,
+      )
+      setPanelPosition((currentPosition) => (
+        currentPosition.left === nextPosition.left
+        && currentPosition.top === nextPosition.top
+          ? currentPosition
+          : nextPosition
+      ))
+    }
+
+    function handleOutsidePointerDown(event) {
+      if (
+        !panelRef.current?.contains(event.target)
+        && !triggerRef.current?.contains(event.target)
+      ) {
+        closePanel()
+      }
+    }
+
+    updatePanelPosition()
+    document.addEventListener('pointerdown', handleOutsidePointerDown)
+    window.addEventListener('resize', updatePanelPosition)
+    window.addEventListener('scroll', updatePanelPosition, true)
+    return () => {
+      document.removeEventListener('pointerdown', handleOutsidePointerDown)
+      window.removeEventListener('resize', updatePanelPosition)
+      window.removeEventListener('scroll', updatePanelPosition, true)
+    }
+  }, [
+    open,
+    items.length,
+    loading,
+    error,
+    actionError,
+    connectionStatus,
+    closePanel,
+  ])
 
   function handlePanelKeyDown(event) {
     if (event.key === 'Escape') {
@@ -213,134 +290,141 @@ export default function NotificationCenter() {
     offline: 'Sin conexión; los datos se actualizan cada 15 segundos',
   }[connectionStatus]
 
-  return (
-    <div className="notification-center">
+  const panel = open && (
+    <section
+      aria-labelledby="notification-center-title"
+      aria-modal="false"
+      className="notification-center__panel glass"
+      id="notification-center-panel"
+      onKeyDown={handlePanelKeyDown}
+      ref={panelRef}
+      role="dialog"
+      style={{
+        left: `${panelPosition.left}px`,
+        top: `${panelPosition.top}px`,
+      }}
+    >
+      <header className="notification-center__header">
+        <div>
+          <h2 id="notification-center-title">Notificaciones</h2>
+          <p aria-live="polite" className="notification-center__connection">
+            {connectionLabel}
+          </p>
+        </div>
+        <button
+          aria-label="Cerrar notificaciones"
+          className="notification-center__close"
+          onClick={closePanel}
+          ref={closeRef}
+          type="button"
+        >
+          Cerrar
+        </button>
+      </header>
+
+      {connectionStatus === 'offline' && (
+        <button
+          className="notification-center__retry secondary-button"
+          onClick={retryConnection}
+          type="button"
+        >
+          Reintentar conexión
+        </button>
+      )}
+
+      {actionError && (
+        <p className="message message-error" role="alert">
+          {actionError}
+        </p>
+      )}
+      {error && (
+        <p className="message message-error" role="alert">
+          {error}
+        </p>
+      )}
+
       <button
-        aria-controls="notification-center-panel"
-        aria-expanded={open}
-        aria-label={`Notificaciones, ${unreadCount} sin leer`}
-        className="notification-center__trigger"
-        onClick={togglePanel}
-        ref={triggerRef}
-        title={`Notificaciones, ${unreadCount} sin leer`}
+        className="notification-center__mark-all secondary-button"
+        disabled={submitting || unreadCount === 0}
+        onClick={handleMarkAllRead}
         type="button"
       >
-        <BellIcon />
-        {unreadCount > 0 && (
-          <span aria-hidden="true" className="notification-center__badge">
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
+        Marcar todas como leídas
       </button>
 
-      {open && (
-        <section
-          aria-labelledby="notification-center-title"
-          aria-modal="false"
-          className="notification-center__panel glass"
-          id="notification-center-panel"
-          onKeyDown={handlePanelKeyDown}
-          ref={panelRef}
-          role="dialog"
-        >
-          <header className="notification-center__header">
-            <div>
-              <h2 id="notification-center-title">Notificaciones</h2>
-              <p aria-live="polite" className="notification-center__connection">
-                {connectionLabel}
-              </p>
-            </div>
-            <button
-              aria-label="Cerrar notificaciones"
-              className="notification-center__close"
-              onClick={closePanel}
-              ref={closeRef}
-              type="button"
-            >
-              Cerrar
-            </button>
-          </header>
-
-          {connectionStatus === 'offline' && (
-            <button
-              className="notification-center__retry secondary-button"
-              onClick={retryConnection}
-              type="button"
-            >
-              Reintentar conexión
-            </button>
-          )}
-
-          {actionError && (
-            <p className="message message-error" role="alert">
-              {actionError}
-            </p>
-          )}
-          {error && (
-            <p className="message message-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <button
-            className="notification-center__mark-all secondary-button"
-            disabled={submitting || unreadCount === 0}
-            onClick={handleMarkAllRead}
-            type="button"
-          >
-            Marcar todas como leídas
-          </button>
-
-          {loading && items.length === 0 ? (
-            <p aria-live="polite" className="notification-center__state">
-              Cargando notificaciones...
-            </p>
-          ) : items.length === 0 ? (
-            !error && (
-              <p aria-live="polite" className="notification-center__state">
-                Sin notificaciones
-              </p>
-            )
-          ) : (
-            <ul className="notification-center__list">
-              {items.map((notification) => (
-                <li key={notification.id}>
-                  <button
-                    className={`notification-center__item${notification.is_read ? '' : ' is-unread'}`}
-                    disabled={submitting}
-                    onClick={() => handleNotificationClick(notification)}
-                    type="button"
-                  >
-                    <span className="notification-center__item-heading">
-                      <strong>
-                        {AREA_LABELS[notification.event_type] ?? 'Notificación'}
-                      </strong>
-                      <span className="notification-center__read-state">
-                        {notification.is_read ? 'Leída' : 'No leída'}
-                      </span>
-                    </span>
-                    <span className="notification-center__message">
-                      {notification.message}
-                    </span>
-                    {notification.bed_code && (
-                      <span className="notification-center__bed-code">
-                        Cama {notification.bed_code}
-                      </span>
-                    )}
-                    <time
-                      className="notification-center__time"
-                      dateTime={notification.created_at}
-                      title={getFullDate(notification.created_at)}
-                    >
-                      {getRelativeTime(notification.created_at)}
-                    </time>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+      {loading && items.length === 0 ? (
+        <p aria-live="polite" className="notification-center__state">
+          Cargando notificaciones...
+        </p>
+      ) : items.length === 0 ? (
+        !error && (
+          <p aria-live="polite" className="notification-center__state">
+            Sin notificaciones
+          </p>
+        )
+      ) : (
+        <ul className="notification-center__list">
+          {items.map((notification) => (
+            <li key={notification.id}>
+              <button
+                className={`notification-center__item${notification.is_read ? '' : ' is-unread'}`}
+                disabled={submitting}
+                onClick={() => handleNotificationClick(notification)}
+                type="button"
+              >
+                <span className="notification-center__item-heading">
+                  <strong>
+                    {AREA_LABELS[notification.event_type] ?? 'Notificación'}
+                  </strong>
+                  <span className="notification-center__read-state">
+                    {notification.is_read ? 'Leída' : 'No leída'}
+                  </span>
+                </span>
+                <span className="notification-center__message">
+                  {notification.message}
+                </span>
+                {notification.bed_code && (
+                  <span className="notification-center__bed-code">
+                    Cama {notification.bed_code}
+                  </span>
+                )}
+                <time
+                  className="notification-center__time"
+                  dateTime={notification.created_at}
+                  title={getFullDate(notification.created_at)}
+                >
+                  {getRelativeTime(notification.created_at)}
+                </time>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+    </section>
+  )
+
+  return (
+    <>
+      <div className="notification-center">
+        <button
+          aria-controls="notification-center-panel"
+          aria-expanded={open}
+          aria-label={`Notificaciones, ${unreadCount} sin leer`}
+          className="notification-center__trigger"
+          onClick={togglePanel}
+          ref={triggerRef}
+          title={`Notificaciones, ${unreadCount} sin leer`}
+          type="button"
+        >
+          <BellIcon />
+          {unreadCount > 0 && (
+            <span aria-hidden="true" className="notification-center__badge">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </button>
+      </div>
+      {panel && createPortal(panel, document.body)}
+    </>
   )
 }

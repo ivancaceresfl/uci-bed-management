@@ -187,6 +187,7 @@
 .dashboard-sidebar {
   position: sticky;
   top: 0;
+  z-index: var(--z-sidebar);
   display: flex;
   flex: 0 0 var(--sidebar-width);
   flex-direction: column;
@@ -238,7 +239,6 @@
 
 .notification-center {
   position: relative;
-  z-index: 20;
   flex: 0 0 var(--size-touch-target);
 }
 
@@ -286,14 +286,15 @@
 
 .notification-center__panel {
   position: fixed;
-  top: 16px;
-  left: calc(var(--sidebar-width) + 12px);
+  z-index: var(--z-popover);
   display: flex;
-  width: min(420px, calc(100vw - var(--sidebar-width) - 28px));
-  max-height: calc(100vh - 32px);
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
   flex-direction: column;
   gap: 12px;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 18px;
   background: var(--surface-solid);
   box-shadow: var(--modal-shadow);
@@ -331,10 +332,12 @@
 .notification-center__list {
   display: grid;
   gap: 8px;
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
   padding: 0 4px 0 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
 }
 
@@ -391,6 +394,7 @@
 }
 
 .dashboard-content {
+  z-index: var(--z-content);
   flex: 1;
   min-width: 0;
   padding: 24px 28px 32px;
@@ -883,7 +887,7 @@
 .bed-dialog-backdrop,
 .dialog-backdrop {
   position: fixed;
-  z-index: 10;
+  z-index: var(--z-dialog);
   inset: 0;
   display: grid;
   place-items: center;
@@ -1663,19 +1667,10 @@
   .bed-group__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
-  .notification-center__panel {
-    left: calc(var(--sidebar-width) + 8px);
-    width: min(420px, calc(100vw - var(--sidebar-width) - 16px));
-  }
 }
 
 @media (max-width: 640px) {
   .notification-center__panel {
-    top: 8px;
-    left: calc(var(--sidebar-width) + 4px);
-    width: calc(100vw - var(--sidebar-width) - 8px);
-    max-height: calc(100vh - 16px);
     padding: 14px;
   }
 
